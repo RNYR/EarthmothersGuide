@@ -170,9 +170,9 @@ function ns.StepText(step, rows)
   if step.t ~= "complete" or not step.q or #step.q < 2 or not text:match("^Do these %d+ quests") then
     return text
   end
-  local n = 0
+  local n = 0   -- quests you carry: not skipped, not handed in already
   for _, spec in ipairs(rows or {}) do
-    if spec.q and not spec.skipped then n = n + 1 end
+    if spec.q and not spec.skipped and not ns.IsQuestTurnedIn(spec.q) then n = n + 1 end
   end
   if n == 0 or n == #step.q then return text end
   if n == 1 then return "Do this quest - the arrow leads to it" end
@@ -255,6 +255,9 @@ local function layout()
   -- longer than the maximum: scroll with the mouse wheel; a thin bar shows where you are
   local view = height - header - 6
   panel.scrollMax = math.max(0, textHeight - view)
+  -- take the mouse wheel only when there is something to scroll, so it still zooms the camera
+  -- over a short panel (the panel is not protected: fine in combat too)
+  panel:EnableMouseWheel(panel.scrollMax > 0)
   panel.scrollView, panel.scrollTotal = view, textHeight
   ns.ScrollPanel(0)
 end
@@ -449,7 +452,7 @@ local function createPanel()
   panel.content = CreateFrame("Frame", nil, panel.scroll)
   panel.content:SetSize(panelWidth(), 1)
   panel.scroll:SetScrollChild(panel.content)
-  panel:EnableMouseWheel(true)
+  panel:EnableMouseWheel(false)   -- turned on in layout() while there is something to scroll
   panel:SetScript("OnMouseWheel", function(_, delta) ns.ScrollPanel(-delta * 36) end)
   panel.thumb = panel:CreateTexture(nil, "OVERLAY")
   panel.thumb:SetWidth(3)

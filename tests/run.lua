@@ -372,6 +372,28 @@ do
   ns.UpdateItemButtons()
   check(not (b and b:IsShown()), "no item button for a row scrolled out of view")
   for _, row in ipairs(pf.rows) do row.GetTop = function() return 500 end end
+  -- in combat the buttons cannot move: one whose row moved goes invisible until combat ends
+  ns.UpdateItemButtons()
+  check(b and b:IsShown(), "the button is back once its row is in view")
+  b.SetAlpha = function(self, a) self.alpha = a end
+  InCombatLockdown = function() return true end
+  ns.UpdateItemButtons()
+  check(b.alpha ~= 0, "in combat, a button still beside its row stays visible")
+  for _, row in ipairs(pf.rows) do row.GetTop = function() return 440 end end
+  ns.UpdateItemButtons()
+  check(b.alpha == 0, "in combat, a button whose row moved is made invisible")
+  pf:Hide()
+  for _, row in ipairs(pf.rows) do row.GetTop = function() return 500 end end
+  ns.UpdateItemButtons()
+  check(b.alpha == 0, "in combat, the buttons go invisible with the panel")
+  pf:Show()
+  InCombatLockdown = function() return false end
+  ns.UpdateItemButtons()
+  check(b:IsShown() and b.alpha == 1, "after combat the button is put right and visible again")
+  -- the mouse wheel is taken only while there is something to scroll
+  pf.EnableMouseWheel = function(self, on) self.wheel = on end
+  ns.Fire()
+  check(pf.wheel == ((pf.scrollMax or 0) > 0), "the panel takes the mouse wheel only when it can scroll")
   ns.SetSetting("itemButton", false)
   ns.Fire()
   check(not (b and b:IsShown()), "quest item buttons can be switched off")
@@ -1118,6 +1140,9 @@ do
   check(ns.StepText(bs, rowsFor({ bs.q[1] })):match("^Do this quest"), "one of them: \"Do this quest\"")
   local r = rowsFor({ bs.q[1], bs.q[2], bs.q[3] }); r[3].skipped = true
   check(ns.StepText(bs, r):match("^Do these 2 quests"), "a skipped quest is not counted")
+  state.done[bs.q[3]] = true
+  check(ns.StepText(bs, rowsFor({ bs.q[1], bs.q[2], bs.q[3] })):match("^Do these 2 quests"), "a quest already handed in is not counted")
+  state.done[bs.q[3]] = nil
 end
 
 ------------------------------------------------------------------------------ side trips
@@ -1181,6 +1206,44 @@ do
   end
   state.log, state.ready, state.done = {}, {}, {}
   ns.EndSideTrip()
+
+  -- a pickup step on a side trip is judged by the side quests only: another quest there that
+  -- you abandoned or skipped earlier (and that the panel does not show) does not hold it open
+  local multi
+  for _, st in ipairs(ns.steps) do
+    if st.t == "accept" and st.q and #st.q >= 2 and not st.opt and not st.d then
+      state.level = st.ql or state.level
+      if #ns.StepQuests(st) == #st.q then multi = st break end
+    end
+  end
+  check(multi ~= nil, "found a pickup step with two quests")
+  ns.SetIndex(multi.index, false)
+  state.log[multi.q[1]] = true
+  check(not ns.IsStepDone(multi), "outside a side trip the other quest still counts")
+  ns.returnIndex, ns.side = multi.index + 5, { [multi.q[1]] = true }
+  check(ns.IsStepDone(multi), "on a side trip only the side quest decides")
+  ns.EndSideTrip()
+  state.log = {}
+
+  -- a step the guide skips anyway is no reason to go back (an optional item pickup)
+  local opt
+  for _, st in ipairs(ns.steps) do if st.t == "accept" and st.opt and st.q then opt = st break end end
+  if opt then
+    local later = opt.index
+    for i = opt.index + 1, opt.index + 10 do
+      if ns.steps[i] and ns.steps[i].chapter == opt.chapter then later = i end
+    end
+    state.level = opt.ql or state.level
+    ns.SetIndex(later, false)
+    check(ns.IsFiltered(opt), "the optional pickup is skipped while you do not have its quest")
+    check(ns.SideTripTarget(opt.q[1]) == nil, "no side trip to a step the guide skips anyway")
+  end
+
+  -- working your place out again (Find my place, /emg resume) ends a side trip
+  ns.returnIndex, ns.side = #ns.steps, { [1] = true }   -- far ahead: only InitPosition can end it
+  ns.InitPosition(false)
+  check(ns.returnIndex == nil and EarthmothersGuideCharDB.returnIndex == nil, "Find my place ends a side trip")
+  check(ns.index < #ns.steps - 50, ("Find my place is not thrown to the end by an old side trip (at %d)"):format(ns.index))
 end
 
 ------------------------------------------------------------------------------ fresh logins
@@ -1237,6 +1300,39 @@ do
   runTimers(); runTimers()
   check(n3.logReady, "reload: one update is enough")
   check(n3.index == cIdx, ("reload: a step chosen by hand is kept (at %d, chose %d)"):format(n3.index, cIdx))
+
+  -- 3. /reload during a side trip, before the follow-up is picked up: the guide stays on it
+  local D, dIdx
+  for q, ai in pairs(n2.acceptIndex) do
+    local st = n2.steps[ai]
+    if st.t == "accept" and #st.q == 1 and not st.opt and not st.d and not st.cls and ai > 300 and ai < 1500
+       and n2.steps[ai + 40] and n2.steps[ai + 40].chapter == st.chapter then
+      if not dIdx or ai < dIdx then D, dIdx = q, ai end
+    end
+  end
+  check(D ~= nil, "found a follow-up pickup for the reload test")
+  local ret = dIdx + 40
+  state.log, state.ready, state.done = {}, {}, {}
+  state.level = n2.steps[dIdx].ql or 20
+  for i = 1, ret - 1 do
+    for _, q in ipairs(n2.steps[i].q or {}) do if q ~= D then state.done[q] = true end end
+  end
+  clock = 300; queued = {}
+  local n4, fire4 = freshAddon({ index = dIdx, guideHash = n2.guideHash, returnIndex = ret, side = { [D] = true } })
+  fire4("ADDON_LOADED", "EarthmothersGuide")
+  check(n4.returnIndex == ret, "reload: the side trip is restored")
+  fire4("PLAYER_ENTERING_WORLD", false)
+  fire4("QUEST_LOG_UPDATE")
+  runTimers(); runTimers()
+  check(n4.logReady and n4.index == dIdx and n4.returnIndex == ret,
+    ("reload: a side trip keeps its place (at %d, want %d)"):format(n4.index or -1, dIdx))
+
+  -- 4. after a guide update (another build) an old side trip is dropped with the old position
+  local n5, fire5 = freshAddon({ index = dIdx, guideHash = "older build", returnIndex = ret, side = { [D] = true } })
+  fire5("ADDON_LOADED", "EarthmothersGuide")
+  check(n5.returnIndex == nil and EarthmothersGuideCharDB.returnIndex == nil and EarthmothersGuideCharDB.side == nil,
+    "an update drops an old side trip with the old position")
+  state.log, state.ready, state.done = {}, {}, {}
 
   C_Timer.After, GetTime = realAfter, realGetTime
 end

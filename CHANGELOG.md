@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.2
+
+Fixes from an independent review of 1.0.1.
+
+- A quest picked up out of route order no longer gets the guide stuck on a pickup step that also
+  holds a quest you abandoned or skipped earlier.
+- /reload in the middle of an out-of-order quest keeps you on it (it used to jump ahead and drop it).
+- "Find my place" and `/emg resume` during an out-of-order quest work out your place normally
+  (they could send you to the last step), and an old out-of-order trip is forgotten after a guide
+  update.
+- No "going back to it" message for a step the guide skips anyway (a dungeon you have outlevelled,
+  an optional item pickup).
+- Quest item buttons in combat: a button whose quest row moved, scrolled away or was hidden with
+  the panel goes invisible until combat ends, instead of sitting over the wrong row.
+- The mouse wheel zooms the camera over the panel again; the panel only takes it when it has
+  something to scroll.
+- "Do these N quests" no longer counts quests you already handed in.
+
 ## 1.0.1
 
 - Quests picked up out of route order are handled by themselves: accept a quest whose steps the

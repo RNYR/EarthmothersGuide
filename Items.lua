@@ -6,7 +6,8 @@
 --
 -- The buttons are secure, so they can only be shown, moved or changed out of combat. They are
 -- anchored to UIParent, not to the panel, so the panel itself stays free to move and grow in
--- combat; if it does, the buttons catch up as soon as combat ends.
+-- combat; if it does, a button whose row moved, scrolled away or went is made invisible (alpha is
+-- allowed on secure frames in combat) and the buttons are put right as soon as combat ends.
 
 local ADDON, ns = ...
 ns = ns or _G.EarthmothersGuide
@@ -66,9 +67,29 @@ local function newButton(i)
   return b
 end
 
+-- In combat: is button b still beside the row it was put on, with the same quest?
+local function stillInPlace(b, panel)
+  local row = b.row
+  if not (panel and panel:IsShown() and row and row.used and row:IsShown()) then return false end
+  if not (row.spec and row.spec.q == b.q) then return false end
+  local top, right = row:GetTop(), row:GetRight()
+  if not (top and right and b.top and math.abs(top - b.top) < 1 and math.abs(right - b.right) < 1) then
+    return false
+  end
+  local viewTop, viewBottom = panel.scroll and panel.scroll:GetTop(), panel.scroll and panel.scroll:GetBottom()
+  return not viewTop or (top <= viewTop + 1 and top - ICON >= (viewBottom or 0) - 1)
+end
+
 -- Put a button beside every visible quest row that has an item; hide the rest.
 function ns.UpdateItemButtons()
-  if inCombat() then pending = true return end
+  if inCombat() then
+    pending = true
+    local panel = _G.EarthmothersGuideFrame
+    for _, b in ipairs(pool) do
+      if b:IsShown() then b:SetAlpha(stillInPlace(b, panel) and 1 or 0) end
+    end
+    return
+  end
   pending = false
   local panel = _G.EarthmothersGuideFrame
   local used = 0
@@ -95,12 +116,14 @@ function ns.UpdateItemButtons()
           -- same units as the row (the button has the panel's scale): its top-right corner
           b:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right, top)
           b:SetFrameLevel((panel:GetFrameLevel() or 0) + 10)
+          b.row, b.q, b.top, b.right = row, spec.q, top, right
+          b:SetAlpha(1)
           b:Show()
         end
       end
     end
   end
-  for i = used + 1, #pool do pool[i]:Hide() end
+  for i = used + 1, #pool do pool[i]:Hide(); pool[i].row = nil end
 end
 -- older names, still used by settings and tests
 ns.UpdateItemButton = ns.UpdateItemButtons

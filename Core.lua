@@ -354,9 +354,16 @@ end
 
 local function allQuests(step, pred)
   if not step.q or #step.q == 0 then return false end
+  -- On a side trip the panel shows only the side quests of a step behind the return point, so
+  -- only they decide whether it is done (another quest there, abandoned or skipped earlier,
+  -- would otherwise hold it open with no row to tick off).
+  local sideOnly = false
+  if ns.returnIndex and ns.side and (step.index or 0) < ns.returnIndex then
+    for _, id in ipairs(step.q) do if ns.side[id] then sideOnly = true break end end
+  end
   local any = false
   for _, id in ipairs(step.q) do
-    if not ns.QuestHidden(step, id) then
+    if not ns.QuestHidden(step, id) and not (sideOnly and not ns.side[id]) then
       any = true
       if not pred(id) then return false end
     end
@@ -507,6 +514,7 @@ end
 -- and "start of the chapter for your level". Steps before that point whose quests you never
 -- picked up are skipped; quests you still carry stay in the route.
 function ns.InitPosition(announce)
+  if ns.EndSideTrip then ns.EndSideTrip() end   -- your place is worked out afresh
   local byQuests = ns.FindResumeIndex()
   local byLevel = ns.LevelStartIndex()
   local start = math.max(byQuests, byLevel)
@@ -701,7 +709,16 @@ local function stepHas(st, q)
 end
 
 -- The earliest unfinished step of quest q that is behind you (in this chapter), or nil.
+local sideTripTarget
 function ns.SideTripTarget(q)
+  local t = sideTripTarget(q)
+  -- a step the guide would skip anyway (a dungeon you have outlevelled, an optional pickup)
+  -- is no reason to go back
+  if t and ns.IsFiltered(ns.steps[t]) then return nil end
+  return t
+end
+
+sideTripTarget = function(q)
   local cur = ns.index or 1
   local here = ns.steps[cur]
   if not here or ns.IsSkipped(q) or ns.IsQuestTurnedIn(q) then return nil end
@@ -1027,6 +1044,9 @@ function ns.OnEvent(_, event, arg1)
     ns.startIndex = EarthmothersGuideCharDB.startIndex
     if ns.index and EarthmothersGuideCharDB.returnIndex and ns.steps[EarthmothersGuideCharDB.returnIndex] then
       ns.returnIndex, ns.side = EarthmothersGuideCharDB.returnIndex, EarthmothersGuideCharDB.side or {}
+    else
+      -- no position to go with it (new guide build, lost save): an old side trip means nothing
+      EarthmothersGuideCharDB.returnIndex, EarthmothersGuideCharDB.side = nil, nil
     end
     return
   end
@@ -1047,6 +1067,9 @@ function ns.OnEvent(_, event, arg1)
       -- within this chapter and the next, and never over a place you chose by hand
       whenLogReady(function()
         if manualSave or ns.manualMove then return end   -- also respects a move made meanwhile
+        -- in a side trip the place you saved is where it left you (a follow-up pickup you have
+        -- not taken yet would look skipped): stay on it
+        if ns.returnIndex then ns.Advance() return end
         local cur = ns.Current()
         local nextCh = cur and (ns.chapters[cur.chapter.num + 1] or cur.chapter)
         local r = ns.FindResumeIndex(cur and cur.chapter.steps[1].index or 1,
