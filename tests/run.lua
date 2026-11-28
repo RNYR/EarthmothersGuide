@@ -754,6 +754,13 @@ do
     check(pf.body.text:find("Gazlowe", 1, true) and pf.body.text:find("62.7, 36.2", 1, true),
       "the location line shows where the arrow leads: " .. tostring(pf.body.text))
     check((pf.hint.text or ""):find("Gazlowe is close", 1, true), "the panel says to hand it in now: " .. tostring(pf.hint.text))
+    for _, row in ipairs(pf.rows) do
+      if row.used and row.spec and row.spec.q == 895 then
+        check(row.spec.finished and not row.check:IsShown(), "a finished quest has no skip checkbox")
+      elseif row.used and row.spec and row.spec.q == 850 then
+        check(not row.spec.finished and row.check:IsShown(), "a quest still to do keeps its skip checkbox")
+      end
+    end
     -- standing next to Kodobane instead: the quest still to do comes first
     state.x, state.y = 0.428, 0.235
     r = ns.ArrowReading()

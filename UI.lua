@@ -40,7 +40,8 @@ local MIN_HEIGHT = 120      -- the smallest "Panel max height" still shows the a
 ----------------------------------------------------------------------------------------------
 -- Text
 ----------------------------------------------------------------------------------------------
-local READY = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t"
+-- size 0 = the height of the text; nudged down a little so it sits on the text line
+local READY = "|TInterface\\RaidFrame\\ReadyCheck-Ready:0:0:0:-2|t"
 
 local function objectiveLines(id, indent)
   local lines = {}
@@ -102,8 +103,10 @@ local function questRows(step)
         rows[#rows + 1] = { q = id, skipped = true, text = c(COLORS.dim, name .. " - skipped") }
       elseif not ns.QuestHidden(step, id) then
         local lines = {}
+        local finished = false   -- done for this step: shown with a tick and no skip checkbox
         if step.t == "complete" then
           if ns.IsQuestTurnedIn(id) or ns.IsQuestReady(id) then
+            finished = true
             -- the tick goes after the name, as on pickup and hand-in rows
             lines[1] = c(COLORS.dim, name .. (ns.IsQuestReady(id) and " - ready" or "")) .. " " .. READY
           elseif ns.IsQuestFailed and ns.IsQuestFailed(id) then
@@ -114,11 +117,13 @@ local function questRows(step)
           end
         else
           local mark = ""
-          if ns.IsQuestTurnedIn(id) or (step.t == "accept" and ns.IsQuestInLog(id)) then mark = " " .. READY end
+          if ns.IsQuestTurnedIn(id) or (step.t == "accept" and ns.IsQuestInLog(id)) then
+            mark, finished = " " .. READY, true
+          end
           local prof = step.prof and step.prof[id]
           lines[1] = name .. (prof and c(COLORS.dim, " (" .. prof .. ")") or "") .. mark
         end
-        if #lines > 0 then rows[#rows + 1] = { q = id, text = table.concat(lines, "\n") } end
+        if #lines > 0 then rows[#rows + 1] = { q = id, finished = finished, text = table.concat(lines, "\n") } end
       end
     end
   end
@@ -359,6 +364,8 @@ local function render(step)
     end
     row.text:SetText(spec.text)
     row.check:SetChecked(spec.skipped and true or false)
+    -- nothing to skip on a quest that is already done here: no checkbox (the name stays in line)
+    if spec.finished then row.check:Hide() else row.check:Show() end
     row.tipText = spec.done and "Tick when you have done this step." or
       (spec.skipped and "Skipped: untick to put this quest back in the route." or "Skip this quest: the guide stops waiting for it.")
   end

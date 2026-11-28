@@ -23,7 +23,8 @@ Fixes from an independent review of 1.0.1.
   unfinished, so you are not sent back later).
 - On a batch step the coordinates under the step text follow the arrow (the quest it leads to,
   or the NPC for a hand-in on the way), instead of always showing the batch's first quest.
-- The green tick of a finished quest sits after its name, as on pickup and hand-in steps.
+- The green tick of a finished quest sits after its name, on the text line, as on pickup and
+  hand-in steps; a quest that is already done there has no skip checkbox.
 
 ## 1.0.1
 
