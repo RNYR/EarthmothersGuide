@@ -329,7 +329,7 @@ function ns.FlightLine(step)
   if not (step and ns.FlightSuggestion) then return nil end
   local from, to = ns.FlightSuggestion(destination(step))
   if not from then return nil end
-  return ("Fly from %s to %s - quicker than riding there."):format(from, to)
+  return ("Fly from %s to %s"):format(from, to)
 end
 
 local function render(step)
@@ -399,6 +399,9 @@ local function render(step)
   local fly = ns.FlightLine(step)
   panel.flightLine = fly
   if fly then tip = tip and (tip .. "\n" .. fly) or fly end
+  local inn = ns.HearthAdvice(step)
+  panel.hearthLine = inn
+  if inn then tip = tip and (tip .. "\n" .. inn) or inn end
   panel.tip:SetText(tip and c(COLORS.tip, tip) or "")
   local hint = nil
   if ap and ap.handin then
@@ -629,7 +632,7 @@ local function createPanel()
     if flyAcc >= 3 then
       flyAcc = 0
       local st = ns.Current()
-      if st and ns.FlightLine(st) ~= self.flightLine then render(st) end
+      if st and (ns.FlightLine(st) ~= self.flightLine or ns.HearthAdvice(st) ~= self.hearthLine) then render(st) end
     end
   end)
 

@@ -349,3 +349,13 @@ fl:SetScript("OnEvent", function()
   ns.LearnFlightPaths()
   if ns.Fire then ns.Fire() end
 end)
+
+-- Yards from you to map point (m, x, y in 0-100), or nil (unknown / another continent).
+function ns.DistanceTo(m, x, y)
+  if not (m and x and y) then return nil end
+  local pc, px, py = playerWorldPos()
+  if not pc then return nil end
+  local c, tx, ty = worldPos(m, x / 100, y / 100)
+  if c ~= pc then return nil end
+  return math.sqrt((tx - px) ^ 2 + (ty - py) ^ 2)
+end

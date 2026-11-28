@@ -28,6 +28,9 @@ Fixes from an independent review of 1.0.1.
 - Hearthstone tips check where your hearthstone really is: "Use your hearthstone (set to X)" is
   left out when it is set somewhere else, and after a Teleport: Moonglade trip the tip says to
   travel back instead of hearthing back.
+- Standing at the inn of a hub the route hearths you back to, with your hearthstone set somewhere
+  else (you started past the route's "set your hearthstone" step, or moved it since), the panel
+  suggests setting it there.
 - Flight suggestions: when you know a flight path near you and one near where the guide sends
   you, and flying saves a good part of the way, the panel says "Fly from Ratchet to Crossroads".
   The guide learns your flight paths each time you open a flight master's map (open one once to

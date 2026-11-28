@@ -1323,6 +1323,23 @@ do
   check(hs ~= nil, "the route has a hearthstone tip for The Crossroads")
   bind = "Thunder Bluff"
   check(not (ns.StepTip(hs) or ""):find("Use your hearthstone", 1, true), "the step's tip leaves the hearthstone out")
+  -- at the inn the route has your hearthstone at, set somewhere else: suggest setting it here
+  local cb
+  for _, st in ipairs(ns.steps) do if st.t == "bind" and st.bind == "The Crossroads" then cb = st break end end
+  check(cb ~= nil, "the route sets the hearthstone at The Crossroads")
+  local after = ns.steps[cb.index + 1]
+  state.map, state.x, state.y = cb.m, cb.x / 100, cb.y / 100
+  bind = "Thunder Bluff"
+  local adv = ns.HearthAdvice(after)
+  check(adv and adv:find("Set your hearthstone with Innkeeper Boorand Plainswind", 1, true)
+    and adv:find("back to The Crossroads later", 1, true), "at the Crossroads inn with the hearthstone elsewhere: set it here: " .. tostring(adv))
+  check(ns.HearthAdvice(cb) == nil, "not on the bind step itself (it already says so)")
+  bind = "The Crossroads"
+  check(ns.HearthAdvice(after) == nil, "hearthstone already set there: no suggestion")
+  bind = "Thunder Bluff"
+  state.x, state.y = (cb.x + 10) / 100, cb.y / 100
+  check(ns.HearthAdvice(after) == nil, "away from the inn: no suggestion")
+  state.map, state.x, state.y = 1412, 0.5, 0.5
   GetBindLocation = nil
 end
 
@@ -1347,7 +1364,7 @@ do
   check(db[1] and db[2] and not db[3], "the paths you can fly to are learned, the others not")
   local from, to = ns.FlightSuggestion(dest)
   check(from == "Ratchet" and to == "Crossroads", ("fly from the master here to the one there (%s -> %s)"):format(tostring(from), tostring(to)))
-  check((ns.FlightLine({ t = "complete", m = 1413, x = 10, y = 10, index = 1 }) or ""):find("Fly from Ratchet to Crossroads", 1, true),
+  check(ns.FlightLine({ t = "complete", m = 1413, x = 10, y = 10, index = 1 }) == "Fly from Ratchet to Crossroads",
     "the panel line names both flight paths")
   -- a short trip: just ride
   check(ns.FlightSuggestion({ m = 1413, x = 45, y = 45 }) == nil, "a short trip gets no flight suggestion")

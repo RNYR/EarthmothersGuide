@@ -585,6 +585,45 @@ local function checkHearth(tip)
 end
 ns.CheckHearthTip = checkHearth
 
+-- Setting your hearthstone at a hub the route comes back to. The route has its own "set your
+-- hearthstone" steps, but you may have started past one, skipped it, or set it elsewhere since.
+-- When you stand at the inn the route has your hearthstone at, it is set somewhere else, and a
+-- later step hearths you back here: suggest setting it now. Returns the line, or nil.
+local INN_YARDS = 80
+local function routeBind(index)
+  for i = index, 1, -1 do
+    local st = ns.steps[i]
+    if st.t == "bind" and st.bind then return st end
+  end
+  return nil
+end
+
+local function usedLater(bindStep, from)
+  local want = bindStep.bind
+  for i = from, #ns.steps do
+    local st = ns.steps[i]
+    if st.t == "bind" and st ~= bindStep then return false end   -- the route moves it first
+    for _, t in ipairs({ st.tip, st.tipRep and st.tipRep.text }) do
+      local place = t and (t:match("Use your hearthstone %(set to ([^)]+)%)") or t:match("hearth back to ([^.]+)%."))
+      if place and ns.SameInn(place, want) then return true end
+    end
+  end
+  return false
+end
+
+function ns.HearthAdvice(step)
+  if not (step and step.index and ns.DistanceTo) then return nil end
+  local b = routeBind(step.index)
+  if not b or b == step then return nil end   -- on the bind step itself the step says it already
+  local bind = ns.BindLocation()
+  if not bind or ns.SameInn(bind, b.bind) then return nil end
+  local d = ns.DistanceTo(b.m, b.x, b.y)
+  if not d or d > INN_YARDS then return nil end
+  if not usedLater(b, step.index + 1) then return nil end
+  return ("Set your hearthstone with %s - the guide hearths you back to %s later."):format(
+    b.npc or "the innkeeper", b.bind)
+end
+
 -- The tip to show for a step: a reputation-gated tip replaces the normal one once you have
 -- the standing (e.g. the Timbermaw tunnel shortcut once Timbermaw Hold is Unfriendly).
 function ns.StepTip(step)
