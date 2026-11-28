@@ -1319,6 +1319,63 @@ do
   check(ns.index < #ns.steps - 50, ("Find my place is not thrown to the end by an old side trip (at %d)"):format(ns.index))
 end
 
+------------------------------------------------------------------------------ training and level gates
+-- Level 16 training (step 219 in the Barrens) comes up while you are 60% into level 15.
+do
+  ns.logReady, ns.manualMove, ns.startIndex = true, false, nil
+  state.log, state.ready, state.done, state.level = {}, {}, {}, 15
+  ns.EndSideTrip()
+  EarthmothersGuideCharDB.trainDue = nil
+  UnitXP, UnitXPMax = function() return 600 end, function() return 1000 end
+  local tr, lesson
+  for _, st in ipairs(ns.steps) do
+    if st.t == "train" and st.lvl == 16 and not tr then tr = st end
+    if st.t == "accept" and st.q and st.q[1] == 27 then lesson = st end
+  end
+  check(tr and lesson and lesson.index > tr.index, "the route trains at 16, then picks up A Lesson to Learn")
+  for i = 1, tr.index - 1 do for _, q in ipairs(ns.steps[i].q or {}) do state.done[q] = true end end
+  ns.SetIndex(tr.index, false)
+  ns.Advance()
+  check(ns.index > tr.index, ("below level 16 the training step does not hold you up (at %d)"):format(ns.index))
+  check(EarthmothersGuideCharDB.trainDue == 16 and ns.TrainDue() == nil, "the training is remembered for level 16")
+  -- A Lesson to Learn needs 16: the panel says how far you are
+  ns.SetIndex(lesson.index, false)
+  check(ns.ClassLevelGate(lesson) == 16, "the druid quest pickup waits for level 16")
+  local pf = _G.EarthmothersGuideFrame
+  ns.Fire()
+  check((pf.body.text or ""):find("Reach level 16 for A Lesson to Learn (40% of level 15 to go)", 1, true),
+    "the panel says how much of the level is left: " .. tostring(pf.body.text))
+  -- ding: the gate opens and the training reminder appears
+  state.level = 16
+  check(ns.ClassLevelGate(lesson) == nil, "at level 16 the pickup is open")
+  check(ns.TrainDue() == 16, "at level 16 the training is due")
+  ns.Fire()
+  local trainRow
+  for _, row in ipairs(pf.rows) do if row.used and row.spec and row.spec.train then trainRow = row end end
+  check(trainRow and trainRow.text.text:find("level 16 druid ranks", 1, true), "a reminder row to train shows on the panel")
+  -- tick it off
+  if trainRow then trainRow.check.scripts.OnClick(trainRow.check) end
+  check(ns.TrainDue() == nil and EarthmothersGuideCharDB.trainDue == nil, "ticking the reminder clears it")
+  -- the route's next training step covers an older reminder
+  EarthmothersGuideCharDB.trainDue = 16
+  local nextTr
+  for _, st in ipairs(ns.steps) do if st.t == "train" and st.lvl and st.lvl > 16 then nextTr = st break end end
+  state.level = nextTr.lvl
+  ns.SetIndex(nextTr.index, true)
+  ns.Next()
+  check(EarthmothersGuideCharDB.trainDue == nil, "training at the next trainer step clears the reminder")
+  -- a "Reach level" step says how far you are
+  local lv
+  for _, st in ipairs(ns.steps) do if st.t == "level" and st.lvl then lv = st break end end
+  state.level = lv.lvl - 1
+  ns.SetIndex(lv.index, true)
+  ns.Fire()
+  check((pf.body.text or ""):find("40% of level " .. (lv.lvl - 1) .. " to go", 1, true), "a level step shows the XP left: " .. tostring(pf.body.text))
+  UnitXP, UnitXPMax = nil, nil
+  state.log, state.ready, state.done = {}, {}, {}
+  EarthmothersGuideCharDB.trainDue = nil
+end
+
 ------------------------------------------------------------------------------ hearthstone tips
 -- The route's tips name the inn it set your hearthstone at; your hearthstone may be elsewhere.
 do

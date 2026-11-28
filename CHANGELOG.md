@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.3
+
+- Training before you have the level: a "Level 16: train new druid ranks" step no longer stops
+  the route while you are still 15. Once you reach 16, a "Train: level 16 druid ranks" line
+  with a checkbox sits at the top of the panel until you tick it (Teleport: Moonglade gets you
+  to a trainer from anywhere) or the route's next training step covers it.
+- Druid class quests you cannot take yet: the pickup step says "Reach level 16 for A Lesson to
+  Learn (40% of level 15 to go): keep questing nearby, or grind" instead of waiting silently.
+- "Reach level" steps show how much of the level is left.
+
 ## 1.0.2
 
 Fixes from an independent review of 1.0.1, and more help with travel: hand-ins on the way, flight paths and your hearthstone.

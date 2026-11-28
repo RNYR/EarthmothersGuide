@@ -38,7 +38,7 @@ A small brown panel shows the current step. It moves on by itself when you accep
 
 **Look out for:** some quests start from an item you loot (for example Hoof of Lakota'mani). They are optional: the panel lists them under **Look out for** while you are in their zone, and once you loot the item and take the quest, its steps join the route.
 
-**Falling behind:** if a step's quests are 3 or more levels above you, the panel says so.
+**Falling behind:** if a step's quests are 3 or more levels above you, the panel says so. A druid quest you cannot take yet shows "Reach level 16 for ... (40% of level 15 to go)", and "Reach level" steps show the XP left too. A training step for a level you do not have yet does not stop the route: once you reach that level, a **Train** line with a checkbox stays at the top of the panel until you tick it.
 
 **Hand-ins:** after a dungeon, quests are handed in inside it first, then at NPCs near it. Turn-ins in faraway cities wait for the next time the route goes there (see **Detour** below), and Moonglade hand-ins happen on your training trips. **Ready to hand in** under the step lists the finished quests of the batch you are on, with the NPC and zone that takes each.
 

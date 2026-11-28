@@ -70,6 +70,64 @@ function ns.PlayerLevel()
   return math.max((UnitLevel and UnitLevel("player")) or 1, ns.levelUp or 0)
 end
 
+-- How far you are into your current level, 0-1 (nil when the game does not say).
+function ns.LevelProgress()
+  if not (UnitXP and UnitXPMax) then return nil end
+  local ok1, xp = pcall(UnitXP, "player")
+  local ok2, max = pcall(UnitXPMax, "player")
+  if not (ok1 and ok2) or type(xp) ~= "number" or type(max) ~= "number" or max <= 0
+     or ns.IsSecret(xp) or ns.IsSecret(max) then return nil end
+  return xp / max
+end
+
+-- "40% of level 15 to go" / "2 levels to go" until you reach level `need`, or nil once there.
+function ns.LevelToGo(need)
+  local level = ns.PlayerLevel()
+  if not need or level >= need then return nil end
+  if need - level > 1 then return ("%d levels to go"):format(need - level) end
+  local p = ns.LevelProgress()
+  if not p then return "1 level to go" end
+  return ("%d%% of level %d to go"):format(math.max(1, math.floor((1 - p) * 100 + 0.5)), level)
+end
+
+-- The level a druid class quest pickup needs: the quest's level, except where the game lets you
+-- take it earlier (the Torwa Pathfinder chain is level 52 and can be taken from 50).
+local CLASS_REQ = { [9063] = 50, [9052] = 50, [9051] = 50, [9053] = 50 }
+function ns.ClassPickupLevel(step)
+  if not (step and step.cls and step.t == "accept" and step.q) then return nil end
+  local need = 0
+  for _, q in ipairs(step.q) do need = math.max(need, CLASS_REQ[q] or step.ql or 0) end
+  return need > 0 and need or nil
+end
+
+-- Waiting for a level before a class quest pickup: the level, or nil (you have it, or the quest).
+function ns.ClassLevelGate(step)
+  local need = ns.ClassPickupLevel(step)
+  if not need or ns.PlayerLevel() >= need then return nil end
+  for _, q in ipairs(step.q) do
+    if ns.IsQuestInLog(q) or ns.IsQuestTurnedIn(q) then return nil end
+  end
+  return need
+end
+
+-- Training you passed below its level: once you reach that level, the panel reminds you to
+-- train (Teleport: Moonglade gets you to a trainer from anywhere) until you tick it off or the
+-- route's next training step covers it. Kept per character.
+function ns.TrainDue()
+  local due = EarthmothersGuideCharDB and EarthmothersGuideCharDB.trainDue
+  if due and ns.PlayerLevel() >= due then return due end
+  return nil
+end
+function ns.ClearTrainDue(upTo)
+  local db = EarthmothersGuideCharDB
+  if db and db.trainDue and (not upTo or db.trainDue <= upTo) then db.trainDue = nil end
+end
+local function postponeTraining(lvl)
+  EarthmothersGuideCharDB = EarthmothersGuideCharDB or {}
+  local db = EarthmothersGuideCharDB
+  db.trainDue = math.max(db.trainDue or 0, lvl)
+end
+
 function ns.KnowsSpell(spellID)
   if IsPlayerSpell then return call(IsPlayerSpell, spellID) == true end
   if IsSpellKnown then return call(IsSpellKnown, spellID) == true end
@@ -234,6 +292,8 @@ end
 
 function ns.IsFiltered(step)
   local level = ns.PlayerLevel()
+  -- training for a level you do not have yet: the route goes on (a reminder follows at that level)
+  if step.t == "train" and step.lvl and level < step.lvl then return true end
   if NON_QUEST[step.t] and step.index and step.index < ns.ProvenIndex() then
     return true
   end
@@ -942,6 +1002,9 @@ function ns.Advance()
   while i <= #ns.steps do
     local step = ns.steps[i]
     if ns.IsFiltered(step) or ns.IsStepDone(step) or sideSkip(i, step) then
+      if step.t == "train" and step.lvl and ns.PlayerLevel() < step.lvl and i >= (ns.ProvenIndex and ns.ProvenIndex() or 0) then
+        postponeTraining(step.lvl)
+      end
       if i == #ns.steps then break end
       i = i + 1
       moved = true
@@ -957,6 +1020,8 @@ end
 function ns.Next()
   if (ns.index or 1) >= #ns.steps then return end   -- the last step has nothing after it
   local fromManual = ns.IsManual(ns.Current())
+  local cur = ns.Current()
+  if cur and cur.t == "train" and cur.lvl then ns.ClearTrainDue(cur.lvl) end   -- trained now
   local i = (ns.index or 1) + 1
   -- skip steps that are filtered out or already finished, so a skip never lands on an empty step;
   -- each is judged as if you stood on it (a hand-in counts as done once its pickup is behind you)
@@ -965,6 +1030,7 @@ function ns.Next()
     ns.index = i
     local st = ns.steps[i]
     if not (ns.IsFiltered(st) or ns.IsStepDone(st)) then break end
+    if st.t == "train" and st.lvl and ns.PlayerLevel() < st.lvl then postponeTraining(st.lvl) end
     i = i + 1
   end
   ns.index = saved
@@ -1104,6 +1170,7 @@ local events = {
   "PLAYER_ENTERING_WORLD", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "QUEST_LOG_UPDATE",
   "UNIT_QUEST_LOG_CHANGED", "PLAYER_LEVEL_UP", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED",
   "LEARNED_SPELL_IN_TAB", "LEARNED_SPELL_IN_SKILL_LINE", "SPELLS_CHANGED", "HEARTHSTONE_BOUND", "UNIT_LEVEL",
+  "PLAYER_XP_UPDATE",   -- the "% of level to go" lines
 }
 
 -- The quest log is only trusted once it has really loaded: the first update after login can

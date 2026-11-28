@@ -370,7 +370,23 @@ local function render(step)
   if ns.ArrowReading and ns.Setting("arrow") then ns.ArrowReading() end
 
   local rows = questRows(step)
+  -- training you passed below its level, now due: a reminder row you tick off once trained
+  local due = step.t ~= "train" and ns.TrainDue()
+  if due then
+    table.insert(rows, 1, { train = due, text = c(COLORS.title, "Train: ") ..
+      ("level %d druid ranks - Teleport: Moonglade (Loganaar) or Thunder Bluff"):format(due) })
+  end
   local first = c(COLORS.title, (TYPE_LABEL[step.t] or "") .. ":") .. " " .. ns.StepText(step, rows)
+  local gate = ns.ClassLevelGate(step)
+  if gate then
+    -- a druid quest you cannot take yet: say how far you are from it
+    local qname = step.qn and step.q and step.qn[step.q[1]] or "the next druid quest"
+    first = c(COLORS.title, "Level:") .. (" Reach level %d for %s (%s): keep questing nearby, or grind."):format(
+      gate, qname, ns.LevelToGo(gate) or "")
+  elseif step.t == "level" and step.lvl then
+    local togo = ns.LevelToGo(step.lvl)
+    if togo then first = first .. c(COLORS.dim, " (" .. togo .. ")") end
+  end
   if step.d then
     first = c(COLORS.dungeon, ("[%s %d-%d] "):format(step.d, step.dmin or 0, step.dmax or 60)) .. first
   end
@@ -403,7 +419,7 @@ local function render(step)
     row.check:SetChecked(spec.skipped and true or false)
     -- nothing to skip on a quest that is already done here: no checkbox (the name stays in line)
     if spec.finished then row.check:Hide() else row.check:Show() end
-    row.tipText = spec.done and "Tick when you have done this step." or
+    row.tipText = spec.train and "Tick when you have trained." or spec.done and "Tick when you have done this step." or
       (spec.skipped and "Skipped: untick to put this quest back in the route." or "Skip this quest: the guide stops waiting for it.")
   end
   for i = #rows + 1, #panel.rows do panel.rows[i].used = false end
@@ -564,7 +580,11 @@ local function createPanel()
     row.check:SetScript("OnClick", function(cb)
       local spec = row.spec
       if not spec then return end
-      if spec.done then
+      if spec.train then
+        cb:SetChecked(false)
+        ns.ClearTrainDue()
+        ns.Fire()
+      elseif spec.done then
         cb:SetChecked(false)
         ns.Next()
       elseif spec.q then
