@@ -2,7 +2,7 @@
 
 ## 1.0.2
 
-Fixes from an independent review of 1.0.1.
+Fixes from an independent review of 1.0.1, and more help with travel: hand-ins on the way, flight paths and your hearthstone.
 
 - A quest picked up out of route order no longer gets the guide stuck on a pickup step that also
   holds a quest you abandoned or skipped earlier.
@@ -13,30 +13,33 @@ Fixes from an independent review of 1.0.1.
 - No "going back to it" message for a step the guide skips anyway (a dungeon you have outlevelled,
   an optional item pickup).
 - Quest item buttons in combat: a button whose quest row moved, scrolled away or was hidden with
-  the panel goes invisible until combat ends, instead of sitting over the wrong row.
+  the panel goes invisible until combat ends, instead of showing over the wrong row. (The game
+  does not let addons stop clicks on these buttons in combat: clicking where it was still uses
+  that item until the fight ends.)
 - The mouse wheel zooms the camera over the panel again; the panel only takes it when it has
   something to scroll.
 - "Do these N quests" no longer counts quests you already handed in.
 - Hand it in on the way: when a quest of the batch you are on is finished and the NPC who takes it
   is closer than everything you still have to do, the arrow leads there first and the panel says
-  "<NPC> is close: hand in <quest> now" (only when nothing else handed in there is left
+  "<NPC> is close: hand in <quest> now" (only when nothing else that NPC takes is left
   unfinished, so you are not sent back later).
 - On a batch step the coordinates under the step text follow the arrow (the quest it leads to,
   or the NPC for a hand-in on the way), instead of always showing the batch's first quest.
 - The green tick of a finished quest sits after its name, on the text line, as on pickup and
   hand-in steps; a quest that is already done there has no skip checkbox.
 - Hearthstone tips check where your hearthstone really is: "Use your hearthstone (set to X)" is
-  left out when it is set somewhere else, and after a Teleport: Moonglade trip the tip says to
-  travel back instead of hearthing back.
+  left out when it is set somewhere else, and when it is not set at the inn a Teleport: Moonglade
+  tip names, that tip says to travel back instead of hearthing back.
 - Standing at the inn of a hub the route hearths you back to, with your hearthstone set somewhere
   else (you started past the route's "set your hearthstone" step, or moved it since), the panel
   suggests setting it there.
 - Flight suggestions: when you know a flight path near you and one near where the guide sends
-  you, and flying saves a good part of the way, the panel says "Fly from Ratchet to Crossroads".
-  The guide learns your flight paths each time you open a flight master's map (open one once to
-  get started).
+  you, and flying saves a good part of the way, the panel says "Fly from Ratchet to Crossroads"
+  (not when Teleport: Moonglade or your hearthstone gets you there). The guide learns your flight
+  paths each time you open a flight master's map (open one once to get started).
 - Passing a flight master whose flight path you have not picked up yet, the panel says "Flight
-  path here: talk to <NPC> to pick it up" (Horde and neutral flight masters, from QuestieDB data).
+  path here: talk to <NPC> to pick it up" (Horde and neutral flight masters, from QuestieDB data;
+  until the guide has learned any of your paths it asks you to open the flight map once instead).
 
 ## 1.0.1
 

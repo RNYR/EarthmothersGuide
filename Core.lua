@@ -568,16 +568,28 @@ end
 -- The route's hearthstone tips assume your hearthstone is where the route set it. Check them
 -- against where it really is: "Use your hearthstone (set to X)." is dropped when it is set
 -- elsewhere, and "then hearth back to X" becomes "then travel back to X".
+-- Only the inns the route sets your hearthstone at are rewritten ("hearth back to your quests"
+-- names no inn and is right wherever it is set).
+local inns
+local function isRouteInn(place)
+  if not inns then
+    inns = {}
+    for _, st in ipairs(ns.steps) do if st.t == "bind" and st.bind then inns[#inns + 1] = st.bind end end
+  end
+  for _, b in ipairs(inns) do if ns.SameInn(b, place) then return true end end
+  return false
+end
+
 local function checkHearth(tip)
   if not tip then return nil end
   local bind = ns.BindLocation()
   if not bind then return tip end   -- unknown: leave the tip as it is
   tip = tip:gsub("Use your hearthstone %(set to ([^)]+)%)%.%s*", function(place)
-    if ns.SameInn(bind, place) then return nil end   -- nil keeps the text
+    if ns.SameInn(bind, place) or not isRouteInn(place) then return nil end   -- nil keeps the text
     return ""
   end)
   tip = tip:gsub("then hearth back to ([^.]+)%.", function(place)
-    if ns.SameInn(bind, place) then return nil end
+    if ns.SameInn(bind, place) or not isRouteInn(place) then return nil end
     return ("then travel back to %s (your hearthstone is set to %s)."):format(place, bind)
   end)
   tip = tip:gsub("^%s+", ""):gsub("%s+$", "")
@@ -598,17 +610,47 @@ local function routeBind(index)
   return nil
 end
 
+-- Does a step from `from` on hearth you back to bindStep's inn before the route moves your
+-- hearthstone? The route data never changes, so the answer is kept per step.
+local usedCache = {}
+local function hearthsTo(t, want)
+  local place = t and (t:match("Use your hearthstone %(set to ([^)]+)%)") or t:match("hearth back to ([^.]+)%."))
+  return place ~= nil and ns.SameInn(place, want)
+end
 local function usedLater(bindStep, from)
-  local want = bindStep.bind
-  for i = from, #ns.steps do
-    local st = ns.steps[i]
-    if st.t == "bind" and st ~= bindStep then return false end   -- the route moves it first
-    for _, t in ipairs({ st.tip, st.tipRep and st.tipRep.text }) do
-      local place = t and (t:match("Use your hearthstone %(set to ([^)]+)%)") or t:match("hearth back to ([^.]+)%."))
-      if place and ns.SameInn(place, want) then return true end
+  local r = usedCache[from]
+  if r == nil then
+    r = false
+    for i = from, #ns.steps do
+      local st = ns.steps[i]
+      if st.t == "bind" and st ~= bindStep then break end   -- the route moves it first
+      if hearthsTo(st.tip, bindStep.bind) or hearthsTo(st.tipRep and st.tipRep.text, bindStep.bind) then
+        r = true
+        break
+      end
     end
+    usedCache[from] = r
   end
-  return false
+  return r
+end
+
+-- The route's inn where your hearthstone is set right now (a bind step), or nil.
+function ns.BindStep()
+  local bind = ns.BindLocation()
+  if not bind then return nil end
+  for _, st in ipairs(ns.steps) do
+    if st.t == "bind" and st.bind and st.m and ns.SameInn(st.bind, bind) then return st end
+  end
+  return nil
+end
+
+-- Is your hearthstone ready to use (not on cooldown)? nil when the game does not say.
+function ns.HearthReady()
+  local fn = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+  if not fn then return nil end
+  local ok, start, duration = pcall(fn, 6948)
+  if not ok or type(start) ~= "number" or ns.IsSecret(start) then return nil end
+  return start == 0 or (duration or 0) <= 1.5   -- a running global cooldown does not count
 end
 
 function ns.HearthAdvice(step)

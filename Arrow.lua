@@ -116,9 +116,15 @@ local function handinPoint(q)
   local ti = ns.turninIndex and ns.turninIndex[q]
   local st = ti and ns.steps[ti]
   if not (st and st.m and st.x and ti > (ns.index or 1)) then return nil end
-  for _, o in ipairs(st.q or {}) do
-    -- another quest handed in there that you still have to finish: you would come back anyway
-    if o ~= q and ns.IsQuestInLog(o) and not ns.IsQuestReady(o) then return nil end
+  -- another quest you carry that this NPC takes, on this hand-in step or a later one, and that
+  -- you still have to finish: you would come back anyway
+  for j = (ns.index or 1) + 1, math.min(ti + 40, #ns.steps) do
+    local sj = ns.steps[j]
+    if sj.t == "turnin" and sj.npc == st.npc then
+      for _, o in ipairs(sj.q or {}) do
+        if o ~= q and ns.IsQuestInLog(o) and not ns.IsQuestReady(o) then return nil end
+      end
+    end
   end
   return { m = st.m, x = st.x, y = st.y, q = q, handin = true, npc = st.npc, zone = st.zone,
            name = (st.qn and st.qn[q]) or ("Quest " .. q) }
@@ -286,30 +292,20 @@ function ns.LearnFlightPaths()
       return
     end
   end
-  -- older taxi API
-  if NumTaxiNodes and TaxiNodeName and TaxiNodeGetType and TaxiNodePosition then
-    local ok, count = pcall(NumTaxiNodes)
-    for i = 1, (ok and count or 0) do
-      local kind = TaxiNodeGetType(i)
-      if kind == "CURRENT" or kind == "REACHABLE" then
-        local name = TaxiNodeName(i)
-        local x, y = TaxiNodePosition(i)
-        remember(name, name, m, x, y)
-      end
-    end
-  end
 end
 
 -- Paths the client says you have discovered (only where it says so: isUndiscovered == false).
+-- Done once per session, but only once the client has answered (early at login it may not).
 local scanned = false
 local function scanDiscovered()
   if scanned or not (C_TaxiMap and C_TaxiMap.GetTaxiNodesForMap) then return end
-  scanned = true
+  local ALLIANCE = Enum and Enum.FlightPathFaction and Enum.FlightPathFaction.Alliance
   for _, m in ipairs(CONTINENTS) do
     local ok, nodes = pcall(C_TaxiMap.GetTaxiNodesForMap, m)
     if ok and type(nodes) == "table" then
+      if #nodes > 0 then scanned = true end
       for _, n in ipairs(nodes) do
-        if n.isUndiscovered == false then
+        if n.isUndiscovered == false and not (ALLIANCE and n.faction == ALLIANCE) then
           local x, y = xy(n.position)
           remember(n.nodeID or n.name, n.name, m, x, y)
         end
@@ -383,7 +379,18 @@ function ns.NearbyNewFlightPath()
       end
     end
   end
-  return best and best.npc or nil
+  -- second value: whether the guide knows any of your flight paths yet (if not, the master may
+  -- well be one you know: the guide only learns them from a flight master's map)
+  return best and best.npc or nil, next(flightDB()) ~= nil
+end
+
+-- Yards between two map points ({m, x, y}, 0-100) on the same continent, or nil.
+function ns.MapDistance(a, b)
+  if not (a and b and a.m and a.x and b.m and b.x) then return nil end
+  local ca, ax, ay = worldPos(a.m, a.x / 100, a.y / 100)
+  local cb, bx, by = worldPos(b.m, b.x / 100, b.y / 100)
+  if not ca or ca ~= cb then return nil end
+  return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2)
 end
 
 local fl = CreateFrame("Frame")

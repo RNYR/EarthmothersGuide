@@ -754,6 +754,12 @@ do
     check(pf.body.text:find("Gazlowe", 1, true) and pf.body.text:find("62.7, 36.2", 1, true),
       "the location line shows where the arrow leads: " .. tostring(pf.body.text))
     check((pf.hint.text or ""):find("Gazlowe is close", 1, true), "the panel says to hand it in now: " .. tostring(pf.hint.text))
+    state.level = 10   -- the batch is now well above you: the level warning shows as well
+    ns.Fire()
+    check((pf.hint.text or ""):find("Gazlowe is close", 1, true) and (pf.hint.text or ""):find("group up", 1, true),
+      "the hand-in line stays next to the level warning: " .. tostring(pf.hint.text))
+    state.level = 15
+    ns.Fire()
     for _, row in ipairs(pf.rows) do
       if row.used and row.spec and row.spec.q == 895 then
         check(row.spec.finished and not row.check:IsShown(), "a finished quest has no skip checkbox")
@@ -772,6 +778,18 @@ do
     ns.Fire()
     r = ns.ArrowReading()
     check(r and not (r.point and r.point.handin), "no early hand-in while another quest for the same NPC is unfinished")
+    -- the same NPC takes another quest you carry a little later in the route: no early trip either
+    state.log[888] = nil
+    local later = ns.steps[ns.turninIndex[895] + 1]
+    local saved = { t = later.t, npc = later.npc, q = later.q }
+    later.t, later.npc, later.q = "turnin", "Gazlowe", { 999001 }
+    state.log[999001] = true
+    ns.Fire()
+    r = ns.ArrowReading()
+    check(r and not (r.point and r.point.handin), "no early hand-in when the same NPC takes another unfinished quest later")
+    later.t, later.npc, later.q = saved.t, saved.npc, saved.q
+    state.log[999001] = nil
+    ns.Fire()
     -- handing 895 in early finishes the later hand-in step (888 never taken)
     state.log[888] = nil
     state.log[895], state.ready[895], state.done[895] = nil, nil, true
@@ -1340,6 +1358,19 @@ do
   state.x, state.y = (cb.x + 10) / 100, cb.y / 100
   check(ns.HearthAdvice(after) == nil, "away from the inn: no suggestion")
   state.map, state.x, state.y = 1412, 0.5, 0.5
+  -- every tip in the guide: a "hearth back to" that names no inn (Ch. 1: "your quests") is never
+  -- rewritten, and no rewrite ever says "travel back to your ..."
+  for _, place in ipairs({ "Thunder Bluff", "Bloodhoof Village", "The Crossroads", "Everlook" }) do
+    bind = place
+    for _, st in ipairs(ns.steps) do
+      local t = ns.StepTip(st)
+      if t and t:find("travel back to your", 1, true) then check(false, "tip rewritten wrongly at step " .. st.index .. ": " .. t) end
+    end
+  end
+  bind = "Bloodhoof Village"
+  local ch1
+  for _, st in ipairs(ns.steps) do if st.tip and st.tip:find("hearth back to your quests", 1, true) then ch1 = st break end end
+  check(ch1 and ns.StepTip(ch1) == ch1.tip, "the Ch. 1 Teleport: Moonglade tip keeps \"hearth back to your quests\"")
   GetBindLocation = nil
 end
 
@@ -1388,6 +1419,32 @@ do
   } end }
   check(select(2, ns.FlightSuggestion(dest)) == "Crossroads", "discovered paths from the map are used")
   check(not EarthmothersGuideCharDB.flights[4], "an undiscovered path is not used")
+  -- an Alliance path the client reports is never used
+  EarthmothersGuideCharDB.flights = nil
+  Enum.FlightPathFaction = { Neutral = 0, Horde = 1, Alliance = 2 }
+  C_TaxiMap = { GetTaxiNodesForMap = function(m) if m ~= 1414 then return {} end return {
+    { nodeID = 7, name = "Auberdine, Darkshore", faction = 2, isUndiscovered = false, position = { x = 0.1, y = 0.1 } },
+  } end }
+  ns.FlightSuggestion(dest)
+  check(not (EarthmothersGuideCharDB.flights or {})[7], "an Alliance flight path is not used")
+
+  -- no flight next to Teleport: Moonglade, or when your hearthstone takes you there
+  EarthmothersGuideCharDB.flights = {
+    [1] = { name = "Ratchet, The Barrens", m = 1414, x = 0.5, y = 0.5 },
+    [2] = { name = "Crossroads, The Barrens", m = 1414, x = 0.1, y = 0.11 },
+  }
+  check(ns.FlightLine({ t = "goto", m = 1413, x = 10, y = 10, index = 1 }) == "Fly from Ratchet to Crossroads", "a plain trip gets the flight line")
+  check(ns.FlightLine({ t = "turnin", text = "Teleport to Moonglade and talk to Dendrite Starblaze", m = 1413, x = 10, y = 10, index = 1 }) == nil,
+    "no flight on a Teleport: Moonglade step")
+  check(ns.FlightLine({ t = "zone", text = "Travel to Moonglade", m = 1450, x = 10, y = 10, index = 1 }) == nil, "no flight to Moonglade")
+  GetBindLocation = function() return "The Crossroads" end
+  C_Container = { GetItemCooldown = function() return 0, 0, 1 end }
+  local cb
+  for _, st in ipairs(ns.steps) do if st.t == "bind" and st.bind == "The Crossroads" then cb = st break end end
+  check(ns.FlightLine({ t = "goto", m = cb.m, x = cb.x, y = cb.y, index = 1 }) == nil, "hearthstone set at the destination and ready: no flight")
+  C_Container = { GetItemCooldown = function() return 100, 3600, 1 end }
+  check(ns.HearthReady() == false, "a hearthstone on cooldown is not ready")
+  C_Container, GetBindLocation = nil, nil
   C_TaxiMap, GetTaxiMapID = nil, nil
   EarthmothersGuideCharDB.flights = nil
 
@@ -1401,7 +1458,11 @@ do
   check(ns.NearbyNewFlightPath() == "Bragok", "next to a flight master whose path you do not know: pick it up")
   local pf = _G.EarthmothersGuideFrame
   ns.Fire()
-  check((pf.tip.text or ""):find("Flight path here: talk to Bragok to pick it up", 1, true), "the panel says so: " .. tostring(pf.tip.text))
+  check((pf.tip.text or ""):find("Flight master Bragok here: open the flight map once", 1, true),
+    "no flight paths learned yet: the panel asks you to open the flight map once: " .. tostring(pf.tip.text))
+  EarthmothersGuideCharDB.flights = { [90] = { name = "Orgrimmar, Durotar", m = 1414, x = 0.9, y = 0.9 } }
+  ns.Fire()
+  check((pf.tip.text or ""):find("Flight path here: talk to Bragok to pick it up", 1, true), "paths known, this one not: pick it up: " .. tostring(pf.tip.text))
   EarthmothersGuideCharDB.flights = { [80] = { name = "Ratchet, The Barrens", m = 1414, x = 0.631, y = 0.372 } }
   check(ns.NearbyNewFlightPath() == nil, "a flight path you know: nothing to pick up")
   EarthmothersGuideCharDB.flights = nil

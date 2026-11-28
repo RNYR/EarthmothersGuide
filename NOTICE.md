@@ -26,12 +26,13 @@ be removed.
 
 Earthmother's Guide modified the data: `tools/gen.py` filters it for a Tauren Druid, builds the
 1-60 route from the order in `tools/route.py` (with the level simulation in `tools/xp.py`), and
-reformats it as Lua tables. The Questie name and logo are not used for
+reformats it as Lua tables; `tools/make_flights.py` picks the flight masters a Horde player can
+use, with their positions, into `Guide/FlightMasters.lua`. The Questie name and logo are not used for
 branding.
 
 The source needed to regenerate `Guide/*.lua` (the route specification `tools/route.py`, the
 generator `tools/gen.py`, the level simulation `tools/xp.py` and the database decoder
-`tools/extract_questiedb.py`) is in this
+`tools/extract_questiedb.py`, and `tools/make_flights.py` for the flight masters) is in this
 project's public source repository: https://github.com/RNYR/EarthmothersGuide
 
 ## World of Warcraft

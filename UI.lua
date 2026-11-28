@@ -325,9 +325,22 @@ end
 
 -- "Fly from Ratchet to Crossroads." when you know both flight paths and it saves a good part
 -- of the way, else nil.
+local MOONGLADE_MAP = 1450
+local HEARTH_COVERS_YARDS = 500   -- your inn this close to where you are going: hearth instead
+
 function ns.FlightLine(step)
   if not (step and ns.FlightSuggestion) then return nil end
-  local from, to = ns.FlightSuggestion(destination(step))
+  -- a druid trip to Moonglade is one spell, not a flight
+  local words = (step.text or "") .. " " .. (ns.StepTip(step) or "")
+  if words:find("Teleport", 1, true) or step.m == MOONGLADE_MAP then return nil end
+  local dest = destination(step)
+  if not dest or dest.m == MOONGLADE_MAP then return nil end
+  -- your hearthstone takes you there (and is ready): no flight
+  if words:find("Use your hearthstone", 1, true) and ns.HearthReady() ~= false then return nil end
+  local inn = ns.BindStep and ns.BindStep()
+  local d = inn and ns.MapDistance and ns.MapDistance(inn, dest)
+  if d and d <= HEARTH_COVERS_YARDS and ns.HearthReady() ~= false then return nil end
+  local from, to = ns.FlightSuggestion(dest)
   if not from then return nil end
   return ("Fly from %s to %s"):format(from, to)
 end
@@ -399,10 +412,13 @@ local function render(step)
   local fly = ns.FlightLine(step)
   panel.flightLine = fly
   if fly then tip = tip and (tip .. "\n" .. fly) or fly end
-  local newFm = ns.NearbyNewFlightPath and ns.NearbyNewFlightPath()
+  local newFm, knowsAny
+  if ns.NearbyNewFlightPath then newFm, knowsAny = ns.NearbyNewFlightPath() end
   panel.newFlight = newFm
   if newFm then
-    local l = ("Flight path here: talk to %s to pick it up"):format(newFm)
+    -- until the guide has seen a flight master's map it cannot tell which paths you have
+    local l = knowsAny and ("Flight path here: talk to %s to pick it up"):format(newFm)
+      or ("Flight master %s here: open the flight map once so the guide learns your flight paths"):format(newFm)
     tip = tip and (tip .. "\n" .. l) or l
   end
   local inn = ns.HearthAdvice(step)
@@ -410,9 +426,6 @@ local function render(step)
   if inn then tip = tip and (tip .. "\n" .. inn) or inn end
   panel.tip:SetText(tip and c(COLORS.tip, tip) or "")
   local hint = nil
-  if ap and ap.handin then
-    hint = ("%s is close: hand in %s now."):format(ap.npc or "The quest giver", ap.name or "it")
-  end
   if ns.InSideTrip() then
     hint = ("Out of route order: finish this, then the guide takes you back to step %d."):format(ns.returnIndex)
   elseif step.t == "bind" then hint = "Continues when your hearthstone is set here (or tick Done)."
@@ -421,6 +434,11 @@ local function render(step)
   local level = ns.PlayerLevel()
   if step.q and step.ql and step.ql >= level + 3 and not step.cls then
     hint = ("These quests are level %d and you are %d: group up, grind a little, or skip ahead with care."):format(step.ql, level)
+  end
+  -- a hand-in on the way is what the arrow points at: always say so (above any other hint)
+  if ap and ap.handin then
+    local h = ("%s is close: hand in %s now."):format(ap.npc or "The quest giver", ap.name or "it")
+    hint = hint and (h .. "\n" .. hint) or h
   end
   panel.hint:SetText(hint and c(COLORS.dim, hint) or "")
   panel.counter:SetText(("%d / %d"):format(step.index, #ns.steps))
