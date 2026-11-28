@@ -104,7 +104,8 @@ local function questRows(step)
         local lines = {}
         if step.t == "complete" then
           if ns.IsQuestTurnedIn(id) or ns.IsQuestReady(id) then
-            lines[1] = READY .. " " .. c(COLORS.dim, name .. (ns.IsQuestReady(id) and " - ready" or ""))
+            -- the tick goes after the name, as on pickup and hand-in rows
+            lines[1] = c(COLORS.dim, name .. (ns.IsQuestReady(id) and " - ready" or "")) .. " " .. READY
           elseif ns.IsQuestFailed and ns.IsQuestFailed(id) then
             lines[1] = name .. c(COLORS.dungeon, " - failed: abandon it and pick it up again")
           elseif ns.IsQuestInLog(id) then
