@@ -253,8 +253,18 @@ local function xy(p)
   return p.x, p.y
 end
 
+-- Leftover nodes the game still lists but nobody can fly to ("zzOLDPowderfuse Port",
+-- "[DEPRECATED] ...", "Unused ..."): never suggested.
+local function retired(name)
+  if type(name) ~= "string" or name == "" then return true end
+  local l = name:lower()
+  return l:find("^zz") ~= nil or l:find("deprecated", 1, true) ~= nil
+    or l:find("unused", 1, true) ~= nil or l:find("^%[") ~= nil
+end
+ns.RetiredFlightNode = retired
+
 local function remember(key, name, m, x, y)
-  if not (key and name and m and x and y) then return end
+  if not (key and name and m and x and y) or retired(name) then return end
   flightDB()[key] = { name = name, m = m, x = x, y = y }
 end
 
@@ -329,8 +339,9 @@ function ns.FlightSuggestion(dest)
   if direct < FLY_MIN_YARDS then return nil end
   local from, fromD, to, toD
   for _, n in pairs(flightDB()) do
-    local c, nx, ny = worldPos(n.m, n.x, n.y)
-    if c == pc then
+    local c, nx, ny
+    if not retired(n.name) then c, nx, ny = worldPos(n.m, n.x, n.y) end   -- (saved by an older version)
+    if c and c == pc then
       local a = math.sqrt((nx - px) ^ 2 + (ny - py) ^ 2)
       local b = math.sqrt((nx - dx) ^ 2 + (ny - dy) ^ 2)
       if not fromD or a < fromD then from, fromD = n, a end

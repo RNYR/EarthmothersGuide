@@ -1358,10 +1358,13 @@ do
     { nodeID = 1, name = "Ratchet, The Barrens", state = 0, position = { x = 0.5, y = 0.5 } },
     { nodeID = 2, name = "Crossroads, The Barrens", state = 1, position = { x = 0.1, y = 0.11 } },
     { nodeID = 3, name = "Far Away, Somewhere", state = 2, position = { x = 0.9, y = 0.9 } },
+    { nodeID = 5, name = "zzOLDPowderfuse Port", state = 1, position = { x = 0.5, y = 0.5 } },
   } end }
   ns.LearnFlightPaths()
   local db = EarthmothersGuideCharDB.flights
   check(db[1] and db[2] and not db[3], "the paths you can fly to are learned, the others not")
+  check(not db[5], "a leftover node (zzOLD...) is never learned")
+  db[6] = { name = "zzOLDSomething, Old", m = 1414, x = 0.5, y = 0.5 }   -- saved before the filter
   local from, to = ns.FlightSuggestion(dest)
   check(from == "Ratchet" and to == "Crossroads", ("fly from the master here to the one there (%s -> %s)"):format(tostring(from), tostring(to)))
   check(ns.FlightLine({ t = "complete", m = 1413, x = 10, y = 10, index = 1 }) == "Fly from Ratchet to Crossroads",
