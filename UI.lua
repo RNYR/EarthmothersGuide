@@ -330,6 +330,7 @@ local HEARTH_COVERS_YARDS = 500   -- your inn this close to where you are going:
 
 function ns.FlightLine(step)
   if not (step and ns.FlightSuggestion) then return nil end
+  if ns.ClassLevelGate(step) then return nil end   -- you grind where you are first
   -- a druid trip to Moonglade is one spell, not a flight
   local words = (step.text or "") .. " " .. (ns.StepTip(step) or "")
   if words:find("Teleport", 1, true) or step.m == MOONGLADE_MAP then return nil end
@@ -372,20 +373,30 @@ local function render(step)
   local rows = questRows(step)
   -- training you passed below its level, now due: a reminder row you tick off once trained
   local due = step.t ~= "train" and ns.TrainDue()
+  local undo = panel.trainUndo
+  if undo and undo.step ~= step then undo, panel.trainUndo = nil, nil end   -- undo lasts one step
   if due then
     table.insert(rows, 1, { train = due, text = c(COLORS.title, "Train: ") ..
-      ("level %d druid ranks - Teleport: Moonglade (Loganaar) or Thunder Bluff"):format(due) })
+      ("level %d druid ranks - %s"):format(due, ns.TrainWhere(due)) })
+  elseif undo then
+    -- just ticked: stays (ticked) while this step is on screen, so a misclick is easy to undo
+    table.insert(rows, 1, { trainUndo = true, text = c(COLORS.dim, ("Trained: level %d druid ranks"):format(undo.level)) })
   end
   local first = c(COLORS.title, (TYPE_LABEL[step.t] or "") .. ":") .. " " .. ns.StepText(step, rows)
   local gate = ns.ClassLevelGate(step)
   if gate then
-    -- a druid quest you cannot take yet: say how far you are from it
+    -- a druid quest you cannot take yet: grind where you are, then go to its quest giver
     local qname = step.qn and step.q and step.qn[step.q[1]] or "the next druid quest"
-    first = c(COLORS.title, "Level:") .. (" Reach level %d for %s (%s): keep questing nearby, or grind."):format(
-      gate, qname, ns.LevelToGo(gate) or "")
+    local giver = step.npc and (step.npc .. (step.zone and (" in " .. step.zone) or "")) or "the quest giver"
+    first = c(COLORS.title, "Wait:") .. (" grind to level %d here (%s), then go to %s for %s."):format(
+      gate, ns.LevelToGo(gate) or "", giver, qname)
   elseif step.t == "level" and step.lvl then
     local togo = ns.LevelToGo(step.lvl)
-    if togo then first = first .. c(COLORS.dim, " (" .. togo .. ")") end
+    if togo then
+      -- inside the sentence: "... grind a little (70% of level 13 to go)."
+      local text = ns.StepText(step, rows):gsub("%.%s*$", "")
+      first = c(COLORS.title, (TYPE_LABEL[step.t] or "") .. ":") .. " " .. text .. c(COLORS.dim, " (" .. togo .. ")") .. "."
+    end
   end
   if step.d then
     first = c(COLORS.dungeon, ("[%s %d-%d] "):format(step.d, step.dmin or 0, step.dmax or 60)) .. first
@@ -416,10 +427,11 @@ local function render(step)
       spec.item = ns.QuestItem(spec.q)
     end
     row.text:SetText(spec.text)
-    row.check:SetChecked(spec.skipped and true or false)
+    row.check:SetChecked((spec.skipped or spec.trainUndo) and true or false)
     -- nothing to skip on a quest that is already done here: no checkbox (the name stays in line)
     if spec.finished then row.check:Hide() else row.check:Show() end
-    row.tipText = spec.train and "Tick when you have trained." or spec.done and "Tick when you have done this step." or
+    row.tipText = spec.train and "Tick when you have trained." or
+      spec.trainUndo and "Untick if you have not trained yet." or spec.done and "Tick when you have done this step." or
       (spec.skipped and "Skipped: untick to put this quest back in the route." or "Skip this quest: the guide stops waiting for it.")
   end
   for i = #rows + 1, #panel.rows do panel.rows[i].used = false end
@@ -450,6 +462,12 @@ local function render(step)
   local level = ns.PlayerLevel()
   if step.q and step.ql and step.ql >= level + 3 and not step.cls then
     hint = ("These quests are level %d and you are %d: group up, grind a little, or skip ahead with care."):format(step.ql, level)
+  end
+  -- a trainer trip right after training you passed below its level: you cannot train yet
+  local notYet = ns.TrainingNotYet(step)
+  if notYet then
+    local h = ("You can train here once you reach level %d (%s)."):format(notYet, ns.LevelToGo(notYet) or "")
+    hint = hint and (hint .. "\n" .. h) or h
   end
   -- a hand-in on the way is what the arrow points at: always say so (above any other hint)
   if ap and ap.handin then
@@ -581,8 +599,12 @@ local function createPanel()
       local spec = row.spec
       if not spec then return end
       if spec.train then
-        cb:SetChecked(false)
-        ns.ClearTrainDue()
+        panel.trainUndo = { step = ns.Current(), level = spec.train, levels = ns.ClearTrainDue() }
+        ns.Fire()
+      elseif spec.trainUndo then
+        local u = panel.trainUndo
+        panel.trainUndo = nil
+        if u then ns.RestoreTrainDue(u.levels) end
         ns.Fire()
       elseif spec.done then
         cb:SetChecked(false)

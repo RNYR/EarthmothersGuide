@@ -3,11 +3,16 @@
 ## 1.0.3
 
 - Training before you have the level: a "Level 16: train new druid ranks" step no longer stops
-  the route while you are still 15. Once you reach 16, a "Train: level 16 druid ranks" line
-  with a checkbox sits at the top of the panel until you tick it (Teleport: Moonglade gets you
-  to a trainer from anywhere) or the route's next training step covers it.
-- Druid class quests you cannot take yet: the pickup step says "Reach level 16 for A Lesson to
-  Learn (40% of level 15 to go): keep questing nearby, or grind" instead of waiting silently.
+  the route while you are still 15. Once you reach 16, a "Train: level 16 druid ranks" line with
+  a checkbox shows under the step until you tick it or do a later training step. It names the
+  right trainer: Bloodhoof Village below level 10, Thunder Bluff, and Moonglade once you know
+  Teleport: Moonglade. Every postponed level is kept, so one never hides another; a tick can be
+  undone while the step is still on screen.
+- A Moonglade or Thunder Bluff trip right after a training you passed says "You can train here
+  once you reach level N".
+- Druid class quests you cannot take yet: the pickup step says "Wait: grind to level 16 here
+  (40% of level 15 to go), then go to Turak Runetotem in Thunder Bluff for A Lesson to Learn"
+  instead of waiting silently (and suggests no flight meanwhile).
 - "Reach level" steps show how much of the level is left.
 
 ## 1.0.2

@@ -75,8 +75,8 @@ function ns.LevelProgress()
   if not (UnitXP and UnitXPMax) then return nil end
   local ok1, xp = pcall(UnitXP, "player")
   local ok2, max = pcall(UnitXPMax, "player")
-  if not (ok1 and ok2) or type(xp) ~= "number" or type(max) ~= "number" or max <= 0
-     or ns.IsSecret(xp) or ns.IsSecret(max) then return nil end
+  if not (ok1 and ok2) or type(xp) ~= "number" or type(max) ~= "number" then return nil end
+  if ns.IsSecret(xp) or ns.IsSecret(max) or max <= 0 then return nil end   -- secret: never compare
   return xp / max
 end
 
@@ -86,8 +86,9 @@ function ns.LevelToGo(need)
   if not need or level >= need then return nil end
   if need - level > 1 then return ("%d levels to go"):format(need - level) end
   local p = ns.LevelProgress()
-  if not p then return "1 level to go" end
-  return ("%d%% of level %d to go"):format(math.max(1, math.floor((1 - p) * 100 + 0.5)), level)
+  local left = p and math.floor((1 - p) * 100 + 0.5)
+  if not left or left >= 100 then return "1 level to go" end   -- right after a ding: a whole level
+  return ("%d%% of level %d to go"):format(math.max(1, left), level)
 end
 
 -- The level a druid class quest pickup needs: the quest's level, except where the game lets you
@@ -111,21 +112,80 @@ function ns.ClassLevelGate(step)
 end
 
 -- Training you passed below its level: once you reach that level, the panel reminds you to
--- train (Teleport: Moonglade gets you to a trainer from anywhere) until you tick it off or the
--- route's next training step covers it. Kept per character.
-function ns.TrainDue()
-  local due = EarthmothersGuideCharDB and EarthmothersGuideCharDB.trainDue
-  if due and ns.PlayerLevel() >= due then return due end
-  return nil
-end
-function ns.ClearTrainDue(upTo)
-  local db = EarthmothersGuideCharDB
-  if db and db.trainDue and (not upTo or db.trainDue <= upTo) then db.trainDue = nil end
-end
-local function postponeTraining(lvl)
+-- train until you tick it off or a training step you do covers it. Every postponed level is kept
+-- (per character), so a later postponement never hides an earlier reminder.
+local function trainLevels()
   EarthmothersGuideCharDB = EarthmothersGuideCharDB or {}
   local db = EarthmothersGuideCharDB
-  db.trainDue = math.max(db.trainDue or 0, lvl)
+  if db.trainDue then   -- 1.0.3 test builds kept a single level
+    db.trainLevels = db.trainLevels or {}
+    db.trainLevels[db.trainDue] = true
+    db.trainDue = nil
+  end
+  db.trainLevels = db.trainLevels or {}
+  return db.trainLevels
+end
+
+-- The highest postponed training level you have reached, or nil.
+function ns.TrainDue()
+  local level, due = ns.PlayerLevel(), nil
+  for lvl in pairs(trainLevels()) do
+    if lvl <= level and (not due or lvl > due) then due = lvl end
+  end
+  return due
+end
+
+-- You trained: every postponed level up to `upTo` (default: your level) is done. Returns what
+-- was cleared, so a misclick can be undone.
+function ns.ClearTrainDue(upTo)
+  upTo = upTo or ns.PlayerLevel()
+  local t, cleared = trainLevels(), {}
+  for lvl in pairs(t) do
+    if lvl <= upTo then t[lvl] = nil; cleared[#cleared + 1] = lvl end
+  end
+  return cleared
+end
+
+function ns.RestoreTrainDue(levels)
+  local t = trainLevels()
+  for _, lvl in ipairs(levels or {}) do t[lvl] = true end
+end
+
+-- Postponed training you have not reached yet only belongs to where you are in the route: when
+-- your place moves back or is worked out again, it goes (the route notes it again when it really
+-- passes that step).
+function ns.DropFutureTraining()
+  local t, level = trainLevels(), ns.PlayerLevel()
+  for lvl in pairs(t) do if lvl > level then t[lvl] = nil end end
+end
+
+local function postponeTraining(lvl)
+  trainLevels()[lvl] = true
+end
+
+-- Where to train at `lvl`: Gennia in Bloodhoof Village before 10, Thunder Bluff until you know
+-- Teleport: Moonglade, then Moonglade too.
+function ns.TrainWhere(lvl)
+  if lvl < 10 then return "Bloodhoof Village (Gennia Runetotem) or Thunder Bluff" end
+  if ns.KnowsSpell(18960) then return "Teleport: Moonglade (Loganaar) or Thunder Bluff" end
+  return "Thunder Bluff (Elder Rise)"
+end
+
+-- A trip the route makes to a trainer right after a training step you passed below its level
+-- (Thunder Bluff or Moonglade): the level you can train at there, or nil.
+function ns.TrainingNotYet(step)
+  if not (step and step.index) then return nil end
+  local where = (step.zone or "") .. " " .. (step.text or "")
+  if not (where:find("Moonglade", 1, true) or where:find("Thunder Bluff", 1, true)) then return nil end
+  local level = ns.PlayerLevel()
+  for j = step.index - 1, math.max(1, step.index - 3), -1 do
+    local st = ns.steps[j]
+    if st.t == "train" and st.lvl then
+      if level < st.lvl then return st.lvl end
+      return nil
+    end
+  end
+  return nil
 end
 
 function ns.KnowsSpell(spellID)
@@ -574,6 +634,7 @@ end
 -- picked up are skipped; quests you still carry stay in the route.
 function ns.InitPosition(announce)
   if ns.EndSideTrip then ns.EndSideTrip() end   -- your place is worked out afresh
+  ns.DropFutureTraining()
   local byQuests = ns.FindResumeIndex()
   local byLevel = ns.LevelStartIndex()
   local start = math.max(byQuests, byLevel)
@@ -979,6 +1040,7 @@ end
 function ns.SetIndex(i, manual)
   if #ns.steps == 0 then return end
   i = math.max(1, math.min(i, #ns.steps))
+  if manual and ns.index and i < ns.index then ns.DropFutureTraining() end   -- moved back by hand
   ns.index = i
   EarthmothersGuideCharDB = EarthmothersGuideCharDB or {}
   EarthmothersGuideCharDB.index = i
@@ -1021,7 +1083,7 @@ function ns.Next()
   if (ns.index or 1) >= #ns.steps then return end   -- the last step has nothing after it
   local fromManual = ns.IsManual(ns.Current())
   local cur = ns.Current()
-  if cur and cur.t == "train" and cur.lvl then ns.ClearTrainDue(cur.lvl) end   -- trained now
+  if cur and cur.t == "train" and cur.lvl and ns.PlayerLevel() >= cur.lvl then ns.ClearTrainDue(cur.lvl) end   -- trained now
   local i = (ns.index or 1) + 1
   -- skip steps that are filtered out or already finished, so a skip never lands on an empty step;
   -- each is judged as if you stood on it (a hand-in counts as done once its pickup is behind you)
@@ -1148,6 +1210,7 @@ local PROGRESS = {
   ZONE_CHANGED_NEW_AREA = true,
 }
 local pending, clearManual = false, false
+local pendingXP = false
 local function schedule(event)
   if event and PROGRESS[event] then clearManual = true end
   if pending then return end
@@ -1233,6 +1296,15 @@ function ns.OnEvent(_, event, arg1)
   end
   if event == "PLAYER_LEVEL_UP" and tonumber(arg1) then ns.levelUp = tonumber(arg1) end
   if event == "UNIT_LEVEL" and arg1 ~= "player" then return end
+  if event == "PLAYER_XP_UPDATE" then
+    -- only the "% of level to go" lines change: redraw when one is on screen, nothing else
+    local cur = ns.Current()
+    if cur and (cur.t == "level" or ns.ClassLevelGate(cur)) and not pendingXP and C_Timer and C_Timer.After then
+      pendingXP = true
+      C_Timer.After(0.5, function() pendingXP = false; ns.Fire() end)
+    end
+    return
+  end
   if event == "PLAYER_ENTERING_WORLD" and not ns.started then
     ns.started = true
     enteredAt = now()

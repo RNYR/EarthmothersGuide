@@ -1320,12 +1320,12 @@ do
 end
 
 ------------------------------------------------------------------------------ training and level gates
--- Level 16 training (step 219 in the Barrens) comes up while you are 60% into level 15.
+-- Level 16 training (step 219, the first step of Chapter 3) comes up while you are 60% into level 15.
 do
   ns.logReady, ns.manualMove, ns.startIndex = true, false, nil
   state.log, state.ready, state.done, state.level = {}, {}, {}, 15
   ns.EndSideTrip()
-  EarthmothersGuideCharDB.trainDue = nil
+  EarthmothersGuideCharDB.trainDue, EarthmothersGuideCharDB.trainLevels = nil, nil
   UnitXP, UnitXPMax = function() return 600 end, function() return 1000 end
   local tr, lesson
   for _, st in ipairs(ns.steps) do
@@ -1337,15 +1337,18 @@ do
   ns.SetIndex(tr.index, false)
   ns.Advance()
   check(ns.index > tr.index, ("below level 16 the training step does not hold you up (at %d)"):format(ns.index))
-  check(EarthmothersGuideCharDB.trainDue == 16 and ns.TrainDue() == nil, "the training is remembered for level 16")
+  check(EarthmothersGuideCharDB.trainLevels[16] and ns.TrainDue() == nil, "the training is remembered for level 16")
   -- A Lesson to Learn needs 16: the panel says how far you are
   ns.SetIndex(lesson.index, false)
   check(ns.ClassLevelGate(lesson) == 16, "the druid quest pickup waits for level 16")
   local pf = _G.EarthmothersGuideFrame
   ns.Fire()
-  check((pf.body.text or ""):find("Reach level 16 for A Lesson to Learn (40% of level 15 to go)", 1, true),
-    "the panel says how much of the level is left: " .. tostring(pf.body.text))
+  check((pf.body.text or ""):find("grind to level 16 here (40% of level 15 to go), then go to Turak Runetotem in Thunder Bluff for A Lesson to Learn.", 1, true),
+    "the panel says to grind here, how much is left and where to go then: " .. tostring(pf.body.text))
+  check(ns.FlightLine(lesson) == nil, "no flight line while you grind for the pickup")
   -- ding: the gate opens and the training reminder appears
+  local hadTeleport = state.spells[18960]
+  state.spells[18960] = nil   -- not learned yet in this test
   state.level = 16
   check(ns.ClassLevelGate(lesson) == nil, "at level 16 the pickup is open")
   check(ns.TrainDue() == 16, "at level 16 the training is due")
@@ -1354,16 +1357,64 @@ do
   for _, row in ipairs(pf.rows) do if row.used and row.spec and row.spec.train then trainRow = row end end
   check(trainRow and trainRow.text.text:find("level 16 druid ranks", 1, true), "a reminder row to train shows on the panel")
   -- tick it off
+  check(trainRow and trainRow.text.text:find("Thunder Bluff (Elder Rise)", 1, true), "without Teleport: Moonglade the reminder names Thunder Bluff")
+  state.spells[18960] = hadTeleport
   if trainRow then trainRow.check.scripts.OnClick(trainRow.check) end
-  check(ns.TrainDue() == nil and EarthmothersGuideCharDB.trainDue == nil, "ticking the reminder clears it")
+  check(ns.TrainDue() == nil and not EarthmothersGuideCharDB.trainLevels[16], "ticking the reminder clears it")
+  -- a misclick: the ticked row stays on this step and unticking brings the reminder back
+  local undoRow
+  for _, row in ipairs(pf.rows) do if row.used and row.spec and row.spec.trainUndo then undoRow = row end end
+  check(undoRow and undoRow.check:GetChecked() ~= false, "the ticked reminder stays on the panel while this step is shown")
+  if undoRow then undoRow.check.scripts.OnClick(undoRow.check) end
+  check(ns.TrainDue() == 16, "unticking it brings the reminder back")
+  ns.ClearTrainDue()
   -- the route's next training step covers an older reminder
-  EarthmothersGuideCharDB.trainDue = 16
+  EarthmothersGuideCharDB.trainLevels[16] = true
   local nextTr
   for _, st in ipairs(ns.steps) do if st.t == "train" and st.lvl and st.lvl > 16 then nextTr = st break end end
   state.level = nextTr.lvl
   ns.SetIndex(nextTr.index, true)
   ns.Next()
-  check(EarthmothersGuideCharDB.trainDue == nil, "training at the next trainer step clears the reminder")
+  check(next(EarthmothersGuideCharDB.trainLevels) == nil, "training at the next trainer step clears the reminder")
+  -- a later postponement never hides an earlier reminder
+  EarthmothersGuideCharDB.trainLevels = { [16] = true }
+  state.level = 21
+  local tr22
+  for _, st in ipairs(ns.steps) do if st.t == "train" and st.lvl == 22 then tr22 = st break end end
+  for i = 1, tr22.index - 1 do for _, q in ipairs(ns.steps[i].q or {}) do state.done[q] = true end end
+  ns.SetIndex(tr22.index, false)
+  ns.Advance()
+  check(EarthmothersGuideCharDB.trainLevels[22] and ns.TrainDue() == 16, "passing the level 22 training keeps the level 16 reminder")
+  -- Done on a training step above your level does not clear a real reminder
+  ns.SetIndex(tr22.index, true)
+  ns.Next()
+  check(ns.TrainDue() == 16, "Done on a training step you cannot do yet leaves the reminder")
+  -- jumping ahead by hand, then back (or Find my place): no far-future reminder is left behind
+  EarthmothersGuideCharDB.trainLevels = { [16] = true, [50] = true }
+  ns.SetIndex(tr22.index - 5, true)
+  check(EarthmothersGuideCharDB.trainLevels[16] and not EarthmothersGuideCharDB.trainLevels[50], "moving back drops training you have not reached")
+  EarthmothersGuideCharDB.trainLevels[50] = true
+  ns.InitPosition(false)
+  check(not EarthmothersGuideCharDB.trainLevels[50], "Find my place drops training you have not reached")
+  -- below level 10 the reminder names Bloodhoof Village; with Teleport: Moonglade it names Moonglade
+  check(ns.TrainWhere(4):find("Bloodhoof Village", 1, true), "level 4 training: Bloodhoof Village")
+  state.spells[18960] = true
+  check(ns.TrainWhere(16):find("Teleport: Moonglade", 1, true), "with Teleport: Moonglade known, Moonglade is named")
+  state.spells[18960] = nil
+  -- a trainer trip right after a training step you passed: you cannot train there yet
+  local trip
+  for _, st in ipairs(ns.steps) do
+    if st.t == "train" and st.lvl == 50 then trip = ns.steps[st.index + 1] break end
+  end
+  state.level = 49
+  check(ns.TrainingNotYet(trip) == 50, "the Moonglade trip after the level 50 training says you can train there at 50")
+  state.level = 50
+  check(ns.TrainingNotYet(trip) == nil, "at 50 there is nothing to wait for")
+  -- right after a ding: a whole level, not "100%"
+  UnitXP = function() return 0 end
+  state.level = 15
+  check(ns.LevelToGo(16) == "1 level to go", "right after a ding: \"1 level to go\"")
+  UnitXP = function() return 600 end
   -- a "Reach level" step says how far you are
   local lv
   for _, st in ipairs(ns.steps) do if st.t == "level" and st.lvl then lv = st break end end
@@ -1371,9 +1422,11 @@ do
   ns.SetIndex(lv.index, true)
   ns.Fire()
   check((pf.body.text or ""):find("40% of level " .. (lv.lvl - 1) .. " to go", 1, true), "a level step shows the XP left: " .. tostring(pf.body.text))
+  check(not (pf.body.text or ""):find("%.|r? ?|c%x+ %(", 1) and (pf.body.text or ""):find("to go%)|r%.") ~= nil,
+    "the XP left sits inside the sentence: " .. tostring(pf.body.text))
   UnitXP, UnitXPMax = nil, nil
   state.log, state.ready, state.done = {}, {}, {}
-  EarthmothersGuideCharDB.trainDue = nil
+  EarthmothersGuideCharDB.trainLevels = nil
 end
 
 ------------------------------------------------------------------------------ hearthstone tips
