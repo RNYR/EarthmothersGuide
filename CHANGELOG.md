@@ -35,6 +35,8 @@ Fixes from an independent review of 1.0.1.
   you, and flying saves a good part of the way, the panel says "Fly from Ratchet to Crossroads".
   The guide learns your flight paths each time you open a flight master's map (open one once to
   get started).
+- Passing a flight master whose flight path you have not picked up yet, the panel says "Flight
+  path here: talk to <NPC> to pick it up" (Horde and neutral flight masters, from QuestieDB data).
 
 ## 1.0.1
 

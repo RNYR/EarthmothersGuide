@@ -399,6 +399,12 @@ local function render(step)
   local fly = ns.FlightLine(step)
   panel.flightLine = fly
   if fly then tip = tip and (tip .. "\n" .. fly) or fly end
+  local newFm = ns.NearbyNewFlightPath and ns.NearbyNewFlightPath()
+  panel.newFlight = newFm
+  if newFm then
+    local l = ("Flight path here: talk to %s to pick it up"):format(newFm)
+    tip = tip and (tip .. "\n" .. l) or l
+  end
   local inn = ns.HearthAdvice(step)
   panel.hearthLine = inn
   if inn then tip = tip and (tip .. "\n" .. inn) or inn end
@@ -632,7 +638,10 @@ local function createPanel()
     if flyAcc >= 3 then
       flyAcc = 0
       local st = ns.Current()
-      if st and (ns.FlightLine(st) ~= self.flightLine or ns.HearthAdvice(st) ~= self.hearthLine) then render(st) end
+      if st and (ns.FlightLine(st) ~= self.flightLine or ns.HearthAdvice(st) ~= self.hearthLine
+                 or (ns.NearbyNewFlightPath and ns.NearbyNewFlightPath()) ~= self.newFlight) then
+        render(st)
+      end
     end
   end)
 

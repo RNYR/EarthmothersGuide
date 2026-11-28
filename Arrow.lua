@@ -354,6 +354,38 @@ function ns.FlightSuggestion(dest)
   return shortName(from.name), shortName(to.name)
 end
 
+-- A flight master close to you whose flight path you have not picked up yet (from the list in
+-- Guide/FlightMasters.lua): its NPC name, else nil. A path counts as known when one of your
+-- known flight paths is right where the master stands.
+local PICKUP_YARDS = 250
+local KNOWN_YARDS = 150
+function ns.NearbyNewFlightPath()
+  if not ns.FLIGHT_MASTERS then return nil end
+  if UnitOnTaxi and UnitOnTaxi("player") then return nil end
+  scanDiscovered()
+  local pc, px, py = playerWorldPos()
+  if not pc then return nil end
+  local best, bestD
+  for _, fm in ipairs(ns.FLIGHT_MASTERS) do
+    local c, fx, fy = worldPos(fm.m, fm.x / 100, fm.y / 100)
+    if c == pc then
+      local d = math.sqrt((fx - px) ^ 2 + (fy - py) ^ 2)
+      if d <= PICKUP_YARDS and (not bestD or d < bestD) then
+        local known = false
+        for _, n in pairs(flightDB()) do
+          local nc, nx, ny = worldPos(n.m, n.x, n.y)
+          if nc == c and not retired(n.name) and math.sqrt((nx - fx) ^ 2 + (ny - fy) ^ 2) <= KNOWN_YARDS then
+            known = true
+            break
+          end
+        end
+        if not known then best, bestD = fm, d end
+      end
+    end
+  end
+  return best and best.npc or nil
+end
+
 local fl = CreateFrame("Frame")
 fl:RegisterEvent("TAXIMAP_OPENED")
 fl:SetScript("OnEvent", function()

@@ -13,6 +13,7 @@
 
 Core.lua
 Arrow.lua
+Guide\FlightMasters.lua
 Guide\Ch01_Mulgore.lua
 Guide\Ch02_Barrens.lua
 Guide\Ch03_Silverpine.lua

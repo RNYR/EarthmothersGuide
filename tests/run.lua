@@ -1390,7 +1390,26 @@ do
   check(not EarthmothersGuideCharDB.flights[4], "an undiscovered path is not used")
   C_TaxiMap, GetTaxiMapID = nil, nil
   EarthmothersGuideCharDB.flights = nil
+
+  -- a flight path near you that you have not picked up yet
+  local fmCount, hasBragok = #ns.FLIGHT_MASTERS, false
+  for _, fm in ipairs(ns.FLIGHT_MASTERS) do if fm.npc == "Bragok" and fm.m == 1413 then hasBragok = true end end
+  check(fmCount > 25 and hasBragok, "the flight master list has the Horde flight paths (Bragok in Ratchet)")
+  local realList = ns.FLIGHT_MASTERS
+  ns.FLIGHT_MASTERS = { { npc = "Bragok", m = 1413, x = 63.1, y = 37.2 }, { npc = "Devrak", m = 1413, x = 51.5, y = 30.3 } }
+  state.map, state.x, state.y = 1413, 0.632, 0.373
+  check(ns.NearbyNewFlightPath() == "Bragok", "next to a flight master whose path you do not know: pick it up")
+  local pf = _G.EarthmothersGuideFrame
+  ns.Fire()
+  check((pf.tip.text or ""):find("Flight path here: talk to Bragok to pick it up", 1, true), "the panel says so: " .. tostring(pf.tip.text))
+  EarthmothersGuideCharDB.flights = { [80] = { name = "Ratchet, The Barrens", m = 1414, x = 0.631, y = 0.372 } }
+  check(ns.NearbyNewFlightPath() == nil, "a flight path you know: nothing to pick up")
+  EarthmothersGuideCharDB.flights = nil
+  state.x, state.y = 0.70, 0.45
+  check(ns.NearbyNewFlightPath() == nil, "no flight master close by: nothing to pick up")
+  ns.FLIGHT_MASTERS = realList
   state.map, state.x, state.y = 1412, 0.5, 0.5
+  ns.Fire()
 end
 
 ------------------------------------------------------------------------------ fresh logins
