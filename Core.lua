@@ -404,10 +404,9 @@ function ns.IsStepDone(step)
     return step.zoneName ~= nil and zt == step.zoneName
   elseif t == "bind" then
     -- done once the hearthstone is set at that inn (names compared loosely: "The Crossroads")
-    if not (GetBindLocation and step.bind) then return false end
-    local ok, here = pcall(GetBindLocation)
-    local function norm(x) return (x or ""):lower():gsub("^the ", ""):gsub("[^%a]", "") end
-    return ok and here ~= nil and norm(here) == norm(step.bind)
+    if not step.bind then return false end
+    local here = ns.BindLocation()
+    return here ~= nil and ns.SameInn(here, step.bind)
   elseif t == "goto" then
     if not (step.m and step.x) then return false end
     local mapID, x, y = ns.PlayerMapPosition()
@@ -552,15 +551,49 @@ function ns.FactionStanding(factionID)
   return nil
 end
 
+-- Where your hearthstone is set ("Thunder Bluff", "The Crossroads"), or nil when unknown.
+function ns.BindLocation()
+  if not GetBindLocation then return nil end
+  local ok, here = pcall(GetBindLocation)
+  if ok and type(here) == "string" and here ~= "" and not ns.IsSecret(here) then return here end
+  return nil
+end
+
+-- Inn names compared loosely: "The Crossroads" = "Crossroads".
+function ns.SameInn(a, b)
+  local function norm(x) return ((x or ""):lower():gsub("^the ", ""):gsub("[^%a]", "")) end
+  return norm(a) == norm(b)
+end
+
+-- The route's hearthstone tips assume your hearthstone is where the route set it. Check them
+-- against where it really is: "Use your hearthstone (set to X)." is dropped when it is set
+-- elsewhere, and "then hearth back to X" becomes "then travel back to X".
+local function checkHearth(tip)
+  if not tip then return nil end
+  local bind = ns.BindLocation()
+  if not bind then return tip end   -- unknown: leave the tip as it is
+  tip = tip:gsub("Use your hearthstone %(set to ([^)]+)%)%.%s*", function(place)
+    if ns.SameInn(bind, place) then return nil end   -- nil keeps the text
+    return ""
+  end)
+  tip = tip:gsub("then hearth back to ([^.]+)%.", function(place)
+    if ns.SameInn(bind, place) then return nil end
+    return ("then travel back to %s (your hearthstone is set to %s)."):format(place, bind)
+  end)
+  tip = tip:gsub("^%s+", ""):gsub("%s+$", "")
+  return tip ~= "" and tip or nil
+end
+ns.CheckHearthTip = checkHearth
+
 -- The tip to show for a step: a reputation-gated tip replaces the normal one once you have
 -- the standing (e.g. the Timbermaw tunnel shortcut once Timbermaw Hold is Unfriendly).
 function ns.StepTip(step)
   local r = step.tipRep
   if r then
     local standing = ns.FactionStanding(r.faction)
-    if standing and standing >= r.standing then return r.text end
+    if standing and standing >= r.standing then return checkHearth(r.text) end
   end
-  return step.tip
+  return checkHearth(step.tip)
 end
 
 -- Steps the player continues by hand (clicking the panel).

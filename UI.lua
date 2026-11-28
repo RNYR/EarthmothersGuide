@@ -308,6 +308,30 @@ end
 ----------------------------------------------------------------------------------------------
 -- Rendering
 ----------------------------------------------------------------------------------------------
+-- Where the step sends you next: the arrow's point, the step's own place, or (for a "Travel to"
+-- step without coordinates) the place of the next step that has some.
+local function destination(step)
+  local ap = ns.ArrowPoint and ns.ArrowPoint()
+  if ap and ap.m and ap.x then return ap end
+  if step.m and step.x then return step end
+  if step.t == "zone" then
+    for i = step.index + 1, math.min(step.index + 6, #ns.steps) do
+      local st = ns.steps[i]
+      if st.m and st.x then return st end
+    end
+  end
+  return nil
+end
+
+-- "Fly from Ratchet to Crossroads." when you know both flight paths and it saves a good part
+-- of the way, else nil.
+function ns.FlightLine(step)
+  if not (step and ns.FlightSuggestion) then return nil end
+  local from, to = ns.FlightSuggestion(destination(step))
+  if not from then return nil end
+  return ("Fly from %s to %s - quicker than riding there."):format(from, to)
+end
+
 local function render(step)
   if not panel then return end
   if not step then
@@ -372,6 +396,9 @@ local function render(step)
   for i = #rows + 1, #panel.rows do panel.rows[i].used = false end
   panel.also:SetText(extraLines(step) or "")
   local tip = ns.StepTip(step)
+  local fly = ns.FlightLine(step)
+  panel.flightLine = fly
+  if fly then tip = tip and (tip .. "\n" .. fly) or fly end
   panel.tip:SetText(tip and c(COLORS.tip, tip) or "")
   local hint = nil
   if ap and ap.handin then
@@ -591,11 +618,19 @@ local function createPanel()
   end
 
   local acc = 0
+  local flyAcc = 0
   panel:SetScript("OnUpdate", function(self, elapsed)
     acc = acc + elapsed
+    flyAcc = flyAcc + elapsed
     if acc < 0.05 then return end
     acc = 0
     self:UpdateArrow()
+    -- the flight suggestion depends on where you stand: look again every few seconds
+    if flyAcc >= 3 then
+      flyAcc = 0
+      local st = ns.Current()
+      if st and ns.FlightLine(st) ~= self.flightLine then render(st) end
+    end
   end)
 
   local pos = EarthmothersGuideDB and EarthmothersGuideDB.pos

@@ -25,6 +25,13 @@ Fixes from an independent review of 1.0.1.
   or the NPC for a hand-in on the way), instead of always showing the batch's first quest.
 - The green tick of a finished quest sits after its name, on the text line, as on pickup and
   hand-in steps; a quest that is already done there has no skip checkbox.
+- Hearthstone tips check where your hearthstone really is: "Use your hearthstone (set to X)" is
+  left out when it is set somewhere else, and after a Teleport: Moonglade trip the tip says to
+  travel back instead of hearthing back.
+- Flight suggestions: when you know a flight path near you and one near where the guide sends
+  you, and flying saves a good part of the way, the panel says "Fly from Ratchet to Crossroads".
+  The guide learns your flight paths each time you open a flight master's map (open one once to
+  get started).
 
 ## 1.0.1
 

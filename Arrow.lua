@@ -229,3 +229,123 @@ function ns.ArrowTarget() return target end
 -- The point the arrow is leading to right now (a quest's objective area, or the NPC who takes a
 -- finished quest when that is on the way), or nil.
 function ns.ArrowPoint() return target and current or nil end
+
+----------------------------------------------------------------------------------------------
+-- Flight paths you know, and when flying saves time
+----------------------------------------------------------------------------------------------
+-- The flight paths you have learned are recorded per character each time you open a flight
+-- master's map (every path you can fly to from there is one you know). Clients that tell which
+-- paths you have discovered (C_TaxiMap.GetTaxiNodesForMap, isUndiscovered) fill the list in
+-- without that. Positions are kept as 0-1 coordinates on the continent map.
+local CONTINENTS = { 1414, 1415 }   -- Kalimdor, Eastern Kingdoms
+local FLY_MIN_YARDS = 1200          -- shorter trips: just ride
+local NEAR_MASTER_YARDS = 600       -- a flight master this close to you is worth walking to
+
+local function flightDB()
+  EarthmothersGuideCharDB = EarthmothersGuideCharDB or {}
+  EarthmothersGuideCharDB.flights = EarthmothersGuideCharDB.flights or {}
+  return EarthmothersGuideCharDB.flights
+end
+
+local function xy(p)
+  if not p then return nil end
+  if p.GetXY then return p:GetXY() end
+  return p.x, p.y
+end
+
+local function remember(key, name, m, x, y)
+  if not (key and name and m and x and y) then return end
+  flightDB()[key] = { name = name, m = m, x = x, y = y }
+end
+
+-- At a flight master (TAXIMAP_OPENED): every node you can fly to, and the one you stand at.
+function ns.LearnFlightPaths()
+  local m = GetTaxiMapID and select(2, pcall(GetTaxiMapID))
+  if type(m) ~= "number" then return end
+  local FS = Enum and Enum.FlightPathState or {}
+  local CURRENT, REACHABLE = FS.Current or 0, FS.Reachable or 1
+  if C_TaxiMap and C_TaxiMap.GetAllTaxiNodes then
+    local ok, nodes = pcall(C_TaxiMap.GetAllTaxiNodes, m)
+    if ok and type(nodes) == "table" and #nodes > 0 then
+      for _, n in ipairs(nodes) do
+        if n.state == CURRENT or n.state == REACHABLE then
+          local x, y = xy(n.position)
+          remember(n.nodeID or n.name, n.name, m, x, y)
+        end
+      end
+      return
+    end
+  end
+  -- older taxi API
+  if NumTaxiNodes and TaxiNodeName and TaxiNodeGetType and TaxiNodePosition then
+    local ok, count = pcall(NumTaxiNodes)
+    for i = 1, (ok and count or 0) do
+      local kind = TaxiNodeGetType(i)
+      if kind == "CURRENT" or kind == "REACHABLE" then
+        local name = TaxiNodeName(i)
+        local x, y = TaxiNodePosition(i)
+        remember(name, name, m, x, y)
+      end
+    end
+  end
+end
+
+-- Paths the client says you have discovered (only where it says so: isUndiscovered == false).
+local scanned = false
+local function scanDiscovered()
+  if scanned or not (C_TaxiMap and C_TaxiMap.GetTaxiNodesForMap) then return end
+  scanned = true
+  for _, m in ipairs(CONTINENTS) do
+    local ok, nodes = pcall(C_TaxiMap.GetTaxiNodesForMap, m)
+    if ok and type(nodes) == "table" then
+      for _, n in ipairs(nodes) do
+        if n.isUndiscovered == false then
+          local x, y = xy(n.position)
+          remember(n.nodeID or n.name, n.name, m, x, y)
+        end
+      end
+    end
+  end
+end
+
+-- "Crossroads, The Barrens" -> "Crossroads"
+local function shortName(name) return (name or ""):match("^([^,]+)") or name end
+
+-- When flying saves a good part of the way to map point dest ({m, x, y}, coordinates 0-100):
+-- returns the flight master near you and the one near dest (names), else nil.
+function ns.FlightSuggestion(dest)
+  if not (dest and dest.m and dest.x and dest.y) then return nil end
+  if UnitOnTaxi and UnitOnTaxi("player") then return nil end
+  if IsInInstance then
+    local ok, inside = pcall(IsInInstance)
+    if ok and inside then return nil end
+  end
+  scanDiscovered()
+  local pc, px, py = playerWorldPos()
+  if not pc then return nil end
+  local dc, dx, dy = worldPos(dest.m, dest.x / 100, dest.y / 100)
+  if dc ~= pc then return nil end
+  local direct = math.sqrt((dx - px) ^ 2 + (dy - py) ^ 2)
+  if direct < FLY_MIN_YARDS then return nil end
+  local from, fromD, to, toD
+  for _, n in pairs(flightDB()) do
+    local c, nx, ny = worldPos(n.m, n.x, n.y)
+    if c == pc then
+      local a = math.sqrt((nx - px) ^ 2 + (ny - py) ^ 2)
+      local b = math.sqrt((nx - dx) ^ 2 + (ny - dy) ^ 2)
+      if not fromD or a < fromD then from, fromD = n, a end
+      if not toD or b < toD then to, toD = n, b end
+    end
+  end
+  if not (from and to) or from == to or fromD > NEAR_MASTER_YARDS then return nil end
+  -- worth it when the walking left (to the master here, from the one there) is under half the trip
+  if fromD + toD > direct * 0.5 then return nil end
+  return shortName(from.name), shortName(to.name)
+end
+
+local fl = CreateFrame("Frame")
+fl:RegisterEvent("TAXIMAP_OPENED")
+fl:SetScript("OnEvent", function()
+  ns.LearnFlightPaths()
+  if ns.Fire then ns.Fire() end
+end)

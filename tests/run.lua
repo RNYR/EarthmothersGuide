@@ -1301,6 +1301,78 @@ do
   check(ns.index < #ns.steps - 50, ("Find my place is not thrown to the end by an old side trip (at %d)"):format(ns.index))
 end
 
+------------------------------------------------------------------------------ hearthstone tips
+-- The route's tips name the inn it set your hearthstone at; your hearthstone may be elsewhere.
+do
+  local bind = "Thunder Bluff"
+  GetBindLocation = function() return bind end
+  local t1 = "Use your hearthstone (set to The Crossroads). Take the road north."
+  check(ns.CheckHearthTip(t1) == "Take the road north.", "hearthstone set elsewhere: the hearth tip is dropped")
+  check(ns.CheckHearthTip("Use your hearthstone (set to The Crossroads).") == nil, "nothing left of the tip: no tip")
+  bind = "Crossroads"
+  check(ns.CheckHearthTip(t1) == t1, "hearthstone set there: the tip stays")
+  bind = "Thunder Bluff"
+  local t2 = "Quickest: cast Teleport: Moonglade and train with Loganaar in Nighthaven, then hearth back to The Crossroads."
+  check(ns.CheckHearthTip(t2):find("then travel back to The Crossroads (your hearthstone is set to Thunder Bluff).", 1, true),
+    "Moonglade tip: travel back instead of hearthing back when the hearthstone is elsewhere")
+  bind = nil
+  check(ns.CheckHearthTip(t1) == t1, "hearthstone place unknown: the tip stays as it is")
+  -- a guide step with a hearth tip shows the checked text
+  local hs
+  for _, st in ipairs(ns.steps) do if st.tip and st.tip:find("Use your hearthstone (set to The Crossroads)", 1, true) then hs = st break end end
+  check(hs ~= nil, "the route has a hearthstone tip for The Crossroads")
+  bind = "Thunder Bluff"
+  check(not (ns.StepTip(hs) or ""):find("Use your hearthstone", 1, true), "the step's tip leaves the hearthstone out")
+  GetBindLocation = nil
+end
+
+------------------------------------------------------------------------------ flight paths
+do
+  EarthmothersGuideCharDB = EarthmothersGuideCharDB or {}
+  EarthmothersGuideCharDB.flights = nil
+  state.map, state.x, state.y = 1413, 0.5, 0.5
+  local dest = { m = 1413, x = 10, y = 10 }   -- about 1400 yards away in the test world
+  check(ns.FlightSuggestion(dest) == nil, "no known flight paths: no flight suggested")
+  -- learn two paths at a flight master (modern taxi API)
+  GetTaxiMapID = function() return 1414 end
+  Enum = Enum or {}
+  Enum.FlightPathState = { Current = 0, Reachable = 1, Unreachable = 2 }
+  C_TaxiMap = { GetAllTaxiNodes = function() return {
+    { nodeID = 1, name = "Ratchet, The Barrens", state = 0, position = { x = 0.5, y = 0.5 } },
+    { nodeID = 2, name = "Crossroads, The Barrens", state = 1, position = { x = 0.1, y = 0.11 } },
+    { nodeID = 3, name = "Far Away, Somewhere", state = 2, position = { x = 0.9, y = 0.9 } },
+  } end }
+  ns.LearnFlightPaths()
+  local db = EarthmothersGuideCharDB.flights
+  check(db[1] and db[2] and not db[3], "the paths you can fly to are learned, the others not")
+  local from, to = ns.FlightSuggestion(dest)
+  check(from == "Ratchet" and to == "Crossroads", ("fly from the master here to the one there (%s -> %s)"):format(tostring(from), tostring(to)))
+  check((ns.FlightLine({ t = "complete", m = 1413, x = 10, y = 10, index = 1 }) or ""):find("Fly from Ratchet to Crossroads", 1, true),
+    "the panel line names both flight paths")
+  -- a short trip: just ride
+  check(ns.FlightSuggestion({ m = 1413, x = 45, y = 45 }) == nil, "a short trip gets no flight suggestion")
+  -- far from any flight master: no suggestion
+  state.x, state.y = 0.8, 0.8
+  check(ns.FlightSuggestion(dest) == nil, "no flight master near you: no suggestion")
+  -- on a flight already
+  state.x, state.y = 0.5, 0.5
+  UnitOnTaxi = function() return true end
+  check(ns.FlightSuggestion(dest) == nil, "already flying: no suggestion")
+  UnitOnTaxi = nil
+  -- clients that know which paths you discovered fill the list in without a visit
+  EarthmothersGuideCharDB.flights = nil
+  C_TaxiMap = { GetTaxiNodesForMap = function(m) if m ~= 1414 then return {} end return {
+    { nodeID = 1, name = "Ratchet, The Barrens", isUndiscovered = false, position = { x = 0.5, y = 0.5 } },
+    { nodeID = 2, name = "Crossroads, The Barrens", isUndiscovered = false, position = { x = 0.1, y = 0.11 } },
+    { nodeID = 4, name = "Unknown, Somewhere", isUndiscovered = true, position = { x = 0.12, y = 0.1 } },
+  } end }
+  check(select(2, ns.FlightSuggestion(dest)) == "Crossroads", "discovered paths from the map are used")
+  check(not EarthmothersGuideCharDB.flights[4], "an undiscovered path is not used")
+  C_TaxiMap, GetTaxiMapID = nil, nil
+  EarthmothersGuideCharDB.flights = nil
+  state.map, state.x, state.y = 1412, 0.5, 0.5
+end
+
 ------------------------------------------------------------------------------ fresh logins
 -- These load the addon again into a new namespace, so the login gate starts from scratch.
 do
