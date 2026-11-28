@@ -318,13 +318,28 @@ local function render(step)
   local ch = step.chapter
   panel.chapter:SetText(c(COLORS.chapter, ("Ch. %d: %s (%d-%d)"):format(ch.num, ch.title, ch.levels[1], ch.levels[2])))
 
+  -- point the arrow (and map pin) at a new step first: the location line below follows it
+  if panel.lastWaypointStep ~= step then
+    panel.lastWaypointStep = step
+    panel.scrollAt = 0          -- a new step starts at the top
+    ns.SetWaypoint(step)
+  end
+  if ns.ArrowReading and ns.Setting("arrow") then ns.ArrowReading() end
+
   local rows = questRows(step)
   local first = c(COLORS.title, (TYPE_LABEL[step.t] or "") .. ":") .. " " .. ns.StepText(step, rows)
   if step.d then
     first = c(COLORS.dungeon, ("[%s %d-%d] "):format(step.d, step.dmin or 0, step.dmax or 60)) .. first
   end
   local lines = { first }
-  if step.npc and step.t ~= "goto" then
+  -- on a batch step the location line follows the arrow: the quest it leads to, or the NPC who
+  -- takes a finished quest on the way (not the batch's first quest, which you may not have)
+  local ap = step.t == "complete" and step.pts and ns.ArrowPoint and ns.ArrowPoint()
+  if ap and ap.x and ap.handin then
+    lines[#lines + 1] = c(COLORS.dim, ("%s - %s (%.1f, %.1f)"):format(ap.npc or "", ap.zone or "", ap.x, ap.y))
+  elseif ap and ap.x then
+    lines[#lines + 1] = c(COLORS.dim, ("%s (%.1f, %.1f)"):format(ap.zone or step.zone or "", ap.x, ap.y))
+  elseif step.npc and step.t ~= "goto" then
     local where = step.zone and (" - " .. step.zone) or ""
     local coords = step.x and (" (%.1f, %.1f)"):format(step.x, step.y) or ""
     lines[#lines + 1] = c(COLORS.dim, step.npc .. where .. coords)
@@ -351,6 +366,9 @@ local function render(step)
   local tip = ns.StepTip(step)
   panel.tip:SetText(tip and c(COLORS.tip, tip) or "")
   local hint = nil
+  if ap and ap.handin then
+    hint = ("%s is close: hand in %s now."):format(ap.npc or "The quest giver", ap.name or "it")
+  end
   if ns.InSideTrip() then
     hint = ("Out of route order: finish this, then the guide takes you back to step %d."):format(ns.returnIndex)
   elseif step.t == "bind" then hint = "Continues when your hearthstone is set here (or tick Done)."
@@ -363,11 +381,6 @@ local function render(step)
   panel.hint:SetText(hint and c(COLORS.dim, hint) or "")
   panel.counter:SetText(("%d / %d"):format(step.index, #ns.steps))
 
-  if panel.lastWaypointStep ~= step then
-    panel.lastWaypointStep = step
-    panel.scrollAt = 0          -- a new step starts at the top
-    ns.SetWaypoint(step)
-  end
   panel:UpdateArrow()
   layout()
   -- Measure again once the client has laid the text out.
@@ -555,8 +568,8 @@ local function createPanel()
     if reading.q ~= self.arrowQuest then
       self.arrowQuest = reading.q
       local st = ns.Current()
-      local p = st and st.pts and reading.q and st.pts[reading.q]
-      if p then ns.SetMapPin(p.m, p.x, p.y) end
+      local p = reading.point
+      if p and st and st.pts then ns.SetMapPin(p.m, p.x, p.y) end
       if st then render(st) end
     end
     self.arrow:SetVertexColor(reading.r, reading.g, reading.b)

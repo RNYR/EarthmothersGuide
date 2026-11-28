@@ -320,7 +320,7 @@ check(reading and reading.q == qb, "arrow leads to the nearest unfinished quest 
 state.ready[qb] = true
 ns.Fire()   -- the game sends quest log events; the guide refreshes
 reading = ns.ArrowReading()
-check(reading and reading.q ~= qb, "finished quest is no longer an arrow target")
+check(reading and (reading.q ~= qb or reading.point.handin), "a finished quest's objective is no longer an arrow target")
 
 -- carried quests and pickup preview
 state.ready = {}
@@ -725,6 +725,54 @@ do
   state.x = 0.42                                          -- now clearly at quest 2
   check(ns.ArrowReading().q == 900002, "arrow switches once another quest is clearly closer")
   state.log = {}
+end
+
+------------------------------------------------------------------------------ hand it in on the way
+-- Step 201 in the Barrens: carrying Kolkar Leaders (850, unfinished, far north-west) and WANTED:
+-- Baron Longshore (895, finished) while standing on the coast south of Ratchet. Gazlowe, who
+-- takes 895, is much closer than Kodobane: the arrow and the panel send you to him first.
+do
+  local bs
+  for _, st in ipairs(ns.steps) do
+    if st.t == "complete" and st.q and st.pts and st.pts[850] and st.pts[895] then bs = st break end
+  end
+  check(bs ~= nil, "found the Barrens batch with Kolkar Leaders and Baron Longshore")
+  if bs then
+    ns.SetSetting("arrow", true)
+    ns.logReady, ns.manualMove = true, false
+    state.level, state.log, state.ready, state.done = 15, { [850] = true, [895] = true }, { [895] = true }, {}
+    for i = 1, bs.index - 1 do
+      for _, q in ipairs(ns.steps[i].q or {}) do if q ~= 850 and q ~= 895 then state.done[q] = true end end
+    end
+    ns.SetIndex(bs.index, true)
+    state.map, state.x, state.y = 1413, 0.635, 0.478
+    local r = ns.ArrowReading()
+    check(r and r.q == 895 and r.point and r.point.handin and r.point.npc == "Gazlowe",
+      "a finished quest whose hand-in is closer than the rest: the arrow leads to Gazlowe")
+    local pf = _G.EarthmothersGuideFrame
+    pf:UpdateArrow()
+    check(pf.body.text:find("Gazlowe", 1, true) and pf.body.text:find("62.7, 36.2", 1, true),
+      "the location line shows where the arrow leads: " .. tostring(pf.body.text))
+    check((pf.hint.text or ""):find("Gazlowe is close", 1, true), "the panel says to hand it in now: " .. tostring(pf.hint.text))
+    -- standing next to Kodobane instead: the quest still to do comes first
+    state.x, state.y = 0.428, 0.235
+    r = ns.ArrowReading()
+    check(r and r.q == 850 and not r.point.handin, "near the unfinished quest, the arrow stays on it")
+    pf:UpdateArrow()
+    check(pf.body.text:find("42.8, 23.5", 1, true), "the location line follows the quest the arrow is on: " .. tostring(pf.body.text))
+    -- another quest handed in to Gazlowe that you still have to finish: no early trip
+    state.log[888], state.x, state.y = true, 0.635, 0.478
+    ns.Fire()
+    r = ns.ArrowReading()
+    check(r and not (r.point and r.point.handin), "no early hand-in while another quest for the same NPC is unfinished")
+    -- handing 895 in early finishes the later hand-in step (888 never taken)
+    state.log[888] = nil
+    state.log[895], state.ready[895], state.done[895] = nil, nil, true
+    local ti = ns.steps[ns.turninIndex[895]]
+    ns.SetIndex(ti.index, true)
+    check(ns.IsStepDone(ti), "the Gazlowe hand-in step is done once Baron Longshore was handed in early")
+    state.log, state.ready, state.done = {}, {}, {}
+  end
 end
 -- turning the map pin off clears it at once
 do

@@ -17,6 +17,12 @@ Fixes from an independent review of 1.0.1.
 - The mouse wheel zooms the camera over the panel again; the panel only takes it when it has
   something to scroll.
 - "Do these N quests" no longer counts quests you already handed in.
+- Hand it in on the way: when a quest of the batch you are on is finished and the NPC who takes it
+  is closer than everything you still have to do, the arrow leads there first and the panel says
+  "<NPC> is close: hand in <quest> now" (only when nothing else handed in there is left
+  unfinished, so you are not sent back later).
+- On a batch step the coordinates under the step text follow the arrow (the quest it leads to,
+  or the NPC for a hand-in on the way), instead of always showing the batch's first quest.
 
 ## 1.0.1
 

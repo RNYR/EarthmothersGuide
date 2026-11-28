@@ -104,25 +104,44 @@ ns.ARROW_TEXTURE = TEXTURE
 --   nil            no target
 -- Candidate points for the current target. A batch step has one point per quest; only quests
 -- in your log that are not finished yet count. Falls back to the step's own point.
--- Candidate points for the current target. A batch step has one point per quest; only quests
--- in your log that are not finished yet count. Falls back to the step's own point.
 -- Cached until the guide state changes (quest accepted/finished), not rebuilt every frame.
-local cache, cacheValid = {}, false
+--
+-- A finished quest of the batch also gets a point at the NPC who takes it ("handin"), when its
+-- hand-in step is still ahead and going there now finishes that step completely (nothing else
+-- there you would have to come back for). ArrowReading sends you there first when it is closer
+-- than everything you still have to do.
+local cache, handins, cacheValid = {}, {}, false
+
+local function handinPoint(q)
+  local ti = ns.turninIndex and ns.turninIndex[q]
+  local st = ti and ns.steps[ti]
+  if not (st and st.m and st.x and ti > (ns.index or 1)) then return nil end
+  for _, o in ipairs(st.q or {}) do
+    -- another quest handed in there that you still have to finish: you would come back anyway
+    if o ~= q and ns.IsQuestInLog(o) and not ns.IsQuestReady(o) then return nil end
+  end
+  return { m = st.m, x = st.x, y = st.y, q = q, handin = true, npc = st.npc, zone = st.zone,
+           name = (st.qn and st.qn[q]) or ("Quest " .. q) }
+end
+
 local function candidates()
-  if cacheValid then return cache end
+  if cacheValid then return cache, handins end
   for k in pairs(cache) do cache[k] = nil end
+  for k in pairs(handins) do handins[k] = nil end
   local st = target.step
   if st and st.t == "complete" and st.pts then
     for _, q in ipairs(st.q or {}) do
       local p = st.pts[q]
       if p and ns.IsQuestInLog(q) and not ns.IsQuestReady(q) then
-        cache[#cache + 1] = { m = p.m, x = p.x, y = p.y, q = q }
+        cache[#cache + 1] = { m = p.m, x = p.x, y = p.y, q = q, zone = st.zone }
+      elseif ns.IsQuestReady(q) and not ns.QuestHidden(st, q) then
+        handins[#handins + 1] = handinPoint(q)
       end
     end
   end
-  if #cache == 0 and target.m then cache[1] = { m = target.m, x = target.x, y = target.y } end
+  if #cache == 0 and target.m then cache[1] = { m = target.m, x = target.x, y = target.y, zone = target.zone } end
   cacheValid = true
-  return cache
+  return cache, handins
 end
 ns.OnChange(function() cacheValid = false end)
 
@@ -153,12 +172,19 @@ end
 
 function ns.ArrowReading()
   if not target then return nil end
-  local points = candidates()
+  local points, near = candidates()
   if #points == 0 then return nil end
   local pc, px, py = playerWorldPos()
   local best, bestDist = nil, nil
   if pc then best, bestDist = ns.NearestPoint(points, pc, px, py) end
-  if best and current and current.q ~= best.q then
+  -- a finished quest whose hand-in is closer than everything still to do: hand it in first
+  -- (kept while it stays about as close, so the arrow does not flip back and forth)
+  local h, hDist
+  if pc and #near > 0 then h, hDist = ns.NearestPoint(near, pc, px, py) end
+  if h and (not bestDist or hDist < bestDist - SWITCH_YARDS
+            or (current and current.handin and current.q == h.q and hDist < bestDist + SWITCH_YARDS)) then
+    best, bestDist = h, hDist
+  elseif best and current and current.q ~= best.q and not current.handin then
     -- the candidate list is rebuilt on quest updates, so find the current target by quest
     local still
     for _, p in ipairs(points) do if p.q == current.q then still = p break end end
@@ -168,12 +194,12 @@ function ns.ArrowReading()
   current = best
   if not best then
     reading.state, reading.r, reading.g, reading.b, reading.rel = "far", 0.55, 0.5, 0.45, 0
-    reading.text, reading.q = target.zone or "", points[1].q
+    reading.text, reading.q, reading.point = target.zone or "", points[1].q, nil
     return reading
   end
   local _, tx, ty = worldPos(best.m, best.x / 100, best.y / 100)
   local dist, rel = ns.ArrowMath(px, py, tx, ty, facing())
-  reading.q = best.q
+  reading.q, reading.point = best.q, best
   if dist <= ARRIVE_YARDS then
     reading.state, reading.r, reading.g, reading.b, reading.rel, reading.text = "here", 0.56, 0.75, 0.35, 0, "here"
     return reading
@@ -199,3 +225,7 @@ function ns.ClearArrow()
 end
 
 function ns.ArrowTarget() return target end
+
+-- The point the arrow is leading to right now (a quest's objective area, or the NPC who takes a
+-- finished quest when that is on the way), or nil.
+function ns.ArrowPoint() return target and current or nil end
